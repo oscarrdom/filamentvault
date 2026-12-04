@@ -1137,6 +1137,32 @@
       border-color: rgba(239, 68, 68, 0.45);
     }
 
+    /* Texturas especiales: Mármol (Marble) y Madera (Wood) */
+    .finish-marble {
+      background-image:
+        radial-gradient(circle at 18% 28%, rgba(25, 28, 34, 0.36) 0 1.4px, transparent 1.9px),
+        radial-gradient(circle at 74% 66%, rgba(25, 28, 34, 0.30) 0 1.6px, transparent 2.1px),
+        radial-gradient(circle at 46% 80%, rgba(25, 28, 34, 0.28) 0 1.1px, transparent 1.6px),
+        radial-gradient(circle at 84% 22%, rgba(25, 28, 34, 0.25) 0 1.2px, transparent 1.7px),
+        linear-gradient(122deg, transparent 26%, rgba(30, 35, 42, 0.16) 28%, transparent 31%, transparent 66%, rgba(30, 35, 42, 0.14) 68%, transparent 72%);
+      background-size: 38px 38px, 46px 46px, 29px 29px, 52px 52px, 100% 100%;
+    }
+
+    .finish-wood {
+      background-image:
+        repeating-linear-gradient(
+          8deg,
+          rgba(54, 28, 10, 0.22) 0px,
+          rgba(54, 28, 10, 0.22) 2px,
+          transparent 2px,
+          transparent 7px,
+          rgba(255, 218, 175, 0.14) 7px,
+          rgba(255, 218, 175, 0.14) 10px,
+          transparent 10px,
+          transparent 16px
+        );
+    }
+
     /* ==========================================================================
        PESTAÑA 2: CALCULADORA SIN BÁSCULA (SPOOLCALC 3D)
        ========================================================================== */
@@ -1763,20 +1789,32 @@
         <div class="form-grid-2">
           <div class="field-group">
             <label class="field-label" for="spool-color-name">Nombre del color</label>
-            <input type="text" id="spool-color-name" class="input-control" required placeholder="Ej. Indian Orange, Jade White..." />
+            <input type="text" id="spool-color-name" class="input-control" required placeholder="Ej. Indian Orange, Mármol Blanco, Roble..." />
           </div>
           <div class="field-group">
-            <label class="field-label" for="spool-finish">Acabado / Serie</label>
-            <input type="text" id="spool-finish" class="input-control" placeholder="Ej. Basic, Matte, Silk, HF..." />
+            <label class="field-label" for="spool-finish">Acabado / Textura</label>
+            <select id="spool-finish" class="select-control">
+              <option value="Basic">Basic (Estándar)</option>
+              <option value="Matte">Matte (Mate)</option>
+              <option value="Marble">Marble (Mármol)</option>
+              <option value="Wood">Wood (Madera)</option>
+              <option value="Silk">Silk (Seda)</option>
+              <option value="HF / Rapid">HF / Rapid</option>
+              <option value="CF / GF">CF / GF (Fibra)</option>
+            </select>
           </div>
         </div>
 
         <div class="form-grid-2">
           <div class="field-group">
-            <label class="field-label" for="spool-color-picker">Color y Código Hexadecimal</label>
+            <label class="field-label" for="spool-color-picker">Color base y Código Hexadecimal</label>
             <div style="display:flex; gap:8px; align-items:center;">
               <input type="color" id="spool-color-picker" value="#10B981" class="color-picker-box" />
               <input type="text" id="spool-color-hex" value="#10B981" class="input-control" maxlength="7" style="flex:1; font-family:var(--font-mono); text-transform:uppercase;" />
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:4px;">
+              <button type="button" id="btn-preset-marble" class="mini-btn" style="font-size:0.7rem;">🪨 Estilo Mármol</button>
+              <button type="button" id="btn-preset-wood" class="mini-btn" style="font-size:0.7rem;">🪵 Estilo Madera</button>
             </div>
           </div>
           <div class="field-group">
@@ -1939,21 +1977,30 @@
       };
 
       const MW_PRESETS = [
-        { name: 'Blanco', hex: '#FFFFFF' },
-        { name: 'Negro', hex: '#18181B' },
-        { name: 'Gris', hex: '#71717A' },
-        { name: 'Rojo', hex: '#DC2626' },
-        { name: 'Naranja', hex: '#EA580C' },
-        { name: 'Amarillo', hex: '#EAB308' },
-        { name: 'Verde', hex: '#16A34A' },
-        { name: 'Azul', hex: '#2563EB' },
-        { name: 'Morado', hex: '#9333EA' },
-        { name: 'Rosa', hex: '#DB2777' },
-        { name: 'Marrón', hex: '#78350F' },
-        { name: 'Piel', hex: '#E5B887' },
-        { name: 'Oro', hex: '#D4AF37' },
-        { name: 'Plata', hex: '#CBD5E1' }
+        { name: 'Blanco', hex: '#FFFFFF', finish: 'Basic' },
+        { name: 'Negro', hex: '#18181B', finish: 'Basic' },
+        { name: 'Gris', hex: '#71717A', finish: 'Basic' },
+        { name: 'Mármol', hex: '#E5E7EB', finish: 'Marble' },
+        { name: 'Madera', hex: '#A97142', finish: 'Wood' },
+        { name: 'Rojo', hex: '#DC2626', finish: 'Basic' },
+        { name: 'Naranja', hex: '#EA580C', finish: 'Basic' },
+        { name: 'Amarillo', hex: '#EAB308', finish: 'Basic' },
+        { name: 'Verde', hex: '#16A34A', finish: 'Basic' },
+        { name: 'Azul', hex: '#2563EB', finish: 'Basic' },
+        { name: 'Morado', hex: '#9333EA', finish: 'Basic' },
+        { name: 'Rosa', hex: '#DB2777', finish: 'Basic' },
+        { name: 'Marrón', hex: '#78350F', finish: 'Basic' },
+        { name: 'Piel', hex: '#E5B887', finish: 'Basic' },
+        { name: 'Oro', hex: '#D4AF37', finish: 'Silk' },
+        { name: 'Plata', hex: '#CBD5E1', finish: 'Silk' }
       ];
+
+      function getFinishTextureClass(finish) {
+        const f = String(finish || '').toLowerCase();
+        if (f.includes('marble') || f.includes('mármol') || f.includes('marmol')) return 'finish-marble';
+        if (f.includes('wood') || f.includes('madera')) return 'finish-wood';
+        return '';
+      }
 
       const DEFAULT_DATA = {
         spools: [
@@ -2201,10 +2248,11 @@
           if (sp) {
             occupiedCount++;
             const sealedNote = sp.sealedSpools > 0 ? ` · +${sp.sealedSpools} almacén` : '';
+            const texClass = getFinishTextureClass(sp.finish);
             return `
               <button type="button" class="ams-slot-card occupied" data-ams-slot="${slot}">
                 <span class="ams-slot-badge">${slot}</span>
-                <span class="ams-color-dot" style="background:${sp.colorHex};"></span>
+                <span class="ams-color-dot ${texClass}" style="background-color:${sp.colorHex};"></span>
                 <div class="ams-slot-info">
                   <div class="ams-slot-title">${escapeHtml(sp.colorName)}</div>
                   <div class="ams-slot-sub">${escapeHtml(sp.brand)} ${escapeHtml(sp.material)} · ${formatGrams(sp.remainingWeight)}g${sealedNote}</div>
@@ -2295,24 +2343,28 @@
       function renderMwPresets() {
         const container = document.getElementById('mw-presets-container');
         if (!container) return;
-        container.innerHTML = MW_PRESETS.map(p => `
-          <button type="button" class="preset-chip" data-preset-name="${escapeHtml(p.name)}" data-preset-hex="${p.hex}">
-            <span class="preset-dot" style="background:${p.hex};"></span>
-            <span>${escapeHtml(p.name)}</span>
-          </button>
-        `).join('');
+        container.innerHTML = MW_PRESETS.map(p => {
+          const texClass = getFinishTextureClass(p.finish);
+          return `
+            <button type="button" class="preset-chip" data-preset-name="${escapeHtml(p.name)}" data-preset-hex="${p.hex}" data-preset-finish="${escapeHtml(p.finish || 'Basic')}">
+              <span class="preset-dot ${texClass}" style="background-color:${p.hex};"></span>
+              <span>${escapeHtml(p.name)}</span>
+            </button>
+          `;
+        }).join('');
 
         container.querySelectorAll('[data-preset-hex]').forEach(btn => {
           btn.addEventListener('click', () => {
             const name = btn.getAttribute('data-preset-name');
             const hex = btn.getAttribute('data-preset-hex');
+            const finish = btn.getAttribute('data-preset-finish') || 'Basic';
             const mat = document.getElementById('mw-custom-mat')?.value || 'ANY';
-            addMakerWorldColor(name, hex, mat);
+            addMakerWorldColor(name, hex, mat, finish);
           });
         });
       }
 
-      function addMakerWorldColor(name, hex, material = 'ANY') {
+      function addMakerWorldColor(name, hex, material = 'ANY', finish = 'Basic') {
         if (state.mwMode === 'ams' && state.mwColors.length >= 4) {
           showToast('En modo Multicolor AMS el máximo son 4 colores', 'amber');
           return;
@@ -2321,7 +2373,8 @@
           id: 'mw-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
           name: String(name || hex).trim(),
           hex: normalizeHex(hex),
-          material: material || 'ANY'
+          material: material || 'ANY',
+          finish: finish || 'Basic'
         });
         renderMakerWorld();
       }
@@ -2337,12 +2390,15 @@
 
         let best = null;
         let bestScore = Infinity;
+        const reqTex = getFinishTextureClass(req.finish || req.name);
 
         for (const sp of candidates) {
           const dist = colorDistance(req.hex, sp.colorHex);
           const inAms = Boolean(getSpoolAmsSlot(sp.id));
-          // Priorizar cercanía cromática y dar ligera ventaja a bobinas ya cargadas en AMS
-          const score = dist - (inAms ? 14 : 0);
+          const spTex = getFinishTextureClass(sp.finish);
+          // Priorizar cercanía cromática, textura coincidente (Marble/Wood) y ventaja a bobinas ya en AMS
+          const textureBonus = reqTex && reqTex === spTex ? 45 : 0;
+          const score = dist - (inAms ? 14 : 0) - textureBonus;
           if (score < bestScore) {
             bestScore = score;
             best = { spool: sp, distance: dist, inAms };
@@ -2376,97 +2432,15 @@
           return;
         }
 
-        selectedBox.innerHTML = state.mwColors.map(c => `
-          <span class="mw-req-chip">
-            <span class="preset-dot" style="background:${c.hex};"></span>
-            <span>${escapeHtml(c.name)}</span>
-            ${c.material !== 'ANY' ? `<span class="material-badge">${escapeHtml(c.material)}</span>` : ''}
-            <button type="button" data-remove-mw="${c.id}" style="color:var(--text-secondary); font-weight:800; padding:0 3px;" title="Quitar color">✕</button>
-          </span>
-        `).join('');
-
-        selectedBox.querySelectorAll('[data-remove-mw]').forEach(btn => {
-          btn.addEventListener('click', () => {
-            const id = btn.getAttribute('data-remove-mw');
-            state.mwColors = state.mwColors.filter(item => item.id !== id);
-            renderMakerWorld();
-          });
-        });
-
-        const exceedsAms = state.mwMode === 'ams' && state.mwColors.length > 4;
-        const usedIds = new Set();
-        const evaluations = state.mwColors.map(req => {
-          const match = findBestSpoolForColor(req, usedIds);
-          if (match) usedIds.add(match.spool.id);
-          return { req, match };
-        });
-
-        const missingCount = evaluations.filter(e => !e.match).length;
-        const shelfMatches = evaluations.filter(e => e.match && !e.match.inAms);
-        const allOk = !exceedsAms && missingCount === 0;
-
-        let bannerHtml = '';
-        if (exceedsAms) {
-          bannerHtml = `
-            <div style="padding:10px 12px; border-radius:10px; background:var(--amber-soft); border:1px solid var(--amber-border); color:var(--amber); font-size:0.82rem; font-weight:700;">
-              ⚠️ Este diseño pide ${state.mwColors.length} colores y el modo AMS está limitado a 4. Cambia a "Por piezas / Sin límite".
-            </div>
-          `;
-        } else if (allOk) {
-          bannerHtml = `
-            <div style="padding:10px 12px; border-radius:10px; background:var(--primary-soft); border:1px solid var(--primary-border); color:var(--primary); font-size:0.84rem; font-weight:800;">
-              ✅ ¡Listo para imprimir! Tienes todos los colores necesarios en tu inventario.
-            </div>
-          `;
-        } else {
-          bannerHtml = `
-            <div style="padding:10px 12px; border-radius:10px; background:var(--danger-soft); border:1px solid rgba(239,68,68,0.35); color:var(--danger); font-size:0.82rem; font-weight:700;">
-              ❌ Te faltan ${missingCount} ${missingCount === 1 ? 'color compatible' : 'colores compatibles'} en tu catálogo.
-            </div>
-          `;
-        }
-
-        const listHtml = evaluations.map(({ req, match }) => {
-          if (!match) {
-            return `
-              <div class="mw-eval-item">
-                <div style="display:flex; align-items:center; gap:9px; min-width:0;">
-                  <span class="preset-dot" style="background:${req.hex};"></span>
-                  <div style="min-width:0;">
-                    <div style="font-size:0.82rem; font-weight:700;">${escapeHtml(req.name)}</div>
-                    <div style="font-size:0.72rem; color:var(--text-secondary);">Sin bobina compatible</div>
-                  </div>
-                </div>
-                <span class="status-tag tag-missing">FALTA</span>
-              </div>
-            `;
-          }
-
-          const sp = match.spool;
-          const slot = getSpoolAmsSlot(sp.id);
-          const needsReserve = sp.remainingWeight < 40 && sp.sealedSpools > 0;
-          const tagClass = slot ? 'tag-ams' : needsReserve ? 'tag-reserve' : 'tag-shelf';
-          const tagText = slot
-            ? `AMS ${slot}`
-            : needsReserve
-              ? `ABRIR RESERVA (+${sp.sealedSpools})`
-              : 'ESTANTERÍA';
-
+        selectedBox.innerHTML = state.mwColors.map(c => {
+          const texClass = getFinishTextureClass(c.finish || c.name);
           return `
-            <div class="mw-eval-item">
-              <div style="display:flex; align-items:center; gap:9px; min-width:0;">
-                <span class="preset-dot" style="background:${sp.colorHex};"></span>
-                <div style="min-width:0;">
-                  <div style="font-size:0.82rem; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                    ${escapeHtml(req.name)} → ${escapeHtml(sp.colorName)}
-                  </div>
-                  <div style="font-size:0.72rem; font-family:var(--font-mono); color:var(--text-secondary);">
-                    ${escapeHtml(sp.brand)} ${escapeHtml(sp.material)} · ${formatGrams(sp.remainingWeight)}g${sp.sealedSpools > 0 ? ` (+${sp.sealedSpools} almacén)` : ''}
-                  </div>
-                </div>
-              </div>
-              <span class="status-tag ${tagClass}">${tagText}</span>
-            </div>
+            <span class="mw-req-chip">
+              <span class="preset-dot ${texClass}" style="background-color:${c.hex};"></span>
+              <span>${escapeHtml(c.name)}</span>
+              ${c.material !== 'ANY' ? `<span class="material-badge">${escapeHtml(c.material)}</span>` : ''}
+              <button type="button" data-remove-mw="${c.id}" style="color:var(--text-secondary); font-weight:800; padding:0 3px;" title="Quitar color">✕</button>
+            </span>
           `;
         }).join('');
 
@@ -2839,9 +2813,11 @@
                </button>`
             : '';
 
+          const texClass = getFinishTextureClass(sp.finish);
+
           return `
             <article class="spool-card">
-              <div class="spool-color-header" style="background-color:${sp.colorHex};">
+              <div class="spool-color-header ${texClass}" style="background-color:${sp.colorHex};">
                 <div class="spool-header-top">
                   <span class="hex-badge" style="background:${hexBadgeBg}; color:${contrastColor};">
                     ${escapeHtml(sp.colorHex)}
@@ -3012,7 +2988,15 @@
           document.getElementById('spool-brand').value = sp.brand;
           document.getElementById('spool-material').value = sp.material;
           document.getElementById('spool-color-name').value = sp.colorName;
-          document.getElementById('spool-finish').value = sp.finish;
+          const finishSelect = document.getElementById('spool-finish');
+          const finishExists = [...finishSelect.options].some(o => o.value === sp.finish);
+          if (!finishExists && sp.finish) {
+            const opt = document.createElement('option');
+            opt.value = sp.finish;
+            opt.textContent = sp.finish;
+            finishSelect.appendChild(opt);
+          }
+          finishSelect.value = sp.finish || 'Basic';
           document.getElementById('spool-color-picker').value = sp.colorHex;
           document.getElementById('spool-color-hex').value = sp.colorHex;
           document.getElementById('spool-profile').value = sp.profile || 'smartfil';
@@ -3352,6 +3336,20 @@
           if (/^#[0-9A-Fa-f]{6}$/.test(e.target.value.trim())) {
             document.getElementById('spool-color-picker').value = e.target.value.trim();
           }
+        });
+        document.getElementById('btn-preset-marble').addEventListener('click', () => {
+          document.getElementById('spool-finish').value = 'Marble';
+          document.getElementById('spool-color-picker').value = '#E5E7EB';
+          document.getElementById('spool-color-hex').value = '#E5E7EB';
+          const nameInp = document.getElementById('spool-color-name');
+          if (!nameInp.value.trim()) nameInp.value = 'Marble White';
+        });
+        document.getElementById('btn-preset-wood').addEventListener('click', () => {
+          document.getElementById('spool-finish').value = 'Wood';
+          document.getElementById('spool-color-picker').value = '#A97142';
+          document.getElementById('spool-color-hex').value = '#A97142';
+          const nameInp = document.getElementById('spool-color-name');
+          if (!nameInp.value.trim()) nameInp.value = 'Natural Wood';
         });
         document.getElementById('btn-modal-sealed-minus').addEventListener('click', () => {
           const inp = document.getElementById('spool-sealed');
