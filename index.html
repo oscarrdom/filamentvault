@@ -2444,6 +2444,107 @@
           `;
         }).join('');
 
+        selectedBox.querySelectorAll('[data-remove-mw]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const remId = btn.getAttribute('data-remove-mw');
+            state.mwColors = state.mwColors.filter(item => item.id !== remId);
+            renderMakerWorld();
+          });
+        });
+
+        const usedIds = new Set();
+        const evaluations = state.mwColors.map(req => {
+          const match = findBestSpoolForColor(req, usedIds);
+          if (match) usedIds.add(match.spool.id);
+          return { req, match };
+        });
+
+        const exceedsAms = state.mwMode === 'ams' && state.mwColors.length > 4;
+        const missingCount = evaluations.filter(e => !e.match).length;
+        const shelfMatches = evaluations.filter(e => e.match && !e.match.inAms);
+        const lowOpenMatches = evaluations.filter(e => e.match && e.match.spool.remainingWeight < 40 && (e.match.spool.sealedSpools || 0) > 0);
+
+        let bannerHtml = '';
+        if (exceedsAms) {
+          bannerHtml = `
+            <div style="padding:10px 12px; border-radius:10px; background:var(--danger-soft); border:1px solid rgba(239,68,68,0.4); color:var(--danger); font-size:0.82rem; font-weight:700;">
+              ⚠️ El modelo pide ${state.mwColors.length} colores (máx. 4 en modo AMS). Cambia a "Por piezas / Sin límite".
+            </div>
+          `;
+        } else if (missingCount === 0 && shelfMatches.length === 0) {
+          bannerHtml = `
+            <div style="padding:10px 12px; border-radius:10px; background:var(--primary-soft); border:1px solid var(--primary-border); color:var(--primary); font-size:0.84rem; font-weight:800;">
+              ✅ ¡Listo para imprimir! Todos los colores ya están cargados en tu AMS.
+            </div>
+          `;
+        } else if (missingCount === 0) {
+          bannerHtml = `
+            <div style="padding:10px 12px; border-radius:10px; background:var(--info-soft); border:1px solid rgba(56,189,248,0.35); color:var(--info); font-size:0.82rem; font-weight:700;">
+              📦 ¡Compatible! Tienes todos los colores (${shelfMatches.length} en estantería/almacén).
+            </div>
+          `;
+        } else {
+          bannerHtml = `
+            <div style="padding:10px 12px; border-radius:10px; background:var(--danger-soft); border:1px solid rgba(239,68,68,0.35); color:var(--danger); font-size:0.82rem; font-weight:700;">
+              ❌ Te faltan ${missingCount} ${missingCount === 1 ? 'color' : 'colores'} en tu inventario.
+            </div>
+          `;
+        }
+
+        if (lowOpenMatches.length > 0) {
+          bannerHtml += `
+            <div style="margin-top:8px; padding:8px 11px; border-radius:8px; background:var(--amber-soft); border:1px solid var(--amber-border); color:var(--amber); font-size:0.76rem; font-weight:700;">
+              💡 Tienes bobina abierta con poco filamento, pero cuentas con reserva sin empezar en almacén.
+            </div>
+          `;
+        }
+
+        const listHtml = evaluations.map(({ req, match }) => {
+          const reqTexClass = getFinishTextureClass(req.finish || req.name);
+          if (!match) {
+            return `
+              <div class="mw-eval-item">
+                <div style="display:flex; align-items:center; gap:9px; min-width:0;">
+                  <span class="preset-dot ${reqTexClass}" style="background:${req.hex};"></span>
+                  <div style="min-width:0;">
+                    <div style="font-size:0.82rem; font-weight:700;">${escapeHtml(req.name)}</div>
+                    <div style="font-size:0.72rem; color:var(--text-secondary);">Sin bobina compatible (${req.material === 'ANY' ? 'cualquier material' : req.material})</div>
+                  </div>
+                </div>
+                <span class="status-tag tag-missing">FALTA</span>
+              </div>
+            `;
+          }
+
+          const sp = match.spool;
+          const slot = getSpoolAmsSlot(sp.id);
+          const sealed = sp.sealedSpools || 0;
+          const isLowOpenWithReserve = sp.remainingWeight < 40 && sealed > 0;
+          const tagClass = isLowOpenWithReserve ? 'tag-reserve' : slot ? 'tag-ams' : 'tag-shelf';
+          const tagText = isLowOpenWithReserve
+            ? `ABRIR RESERVA (+${sealed})`
+            : slot
+              ? `AMS ${slot} · ${formatGrams(sp.remainingWeight)}g`
+              : `ESTANTERÍA · ${formatGrams(sp.remainingWeight)}g${sealed > 0 ? ` (+${sealed})` : ''}`;
+
+          return `
+            <div class="mw-eval-item">
+              <div style="display:flex; align-items:center; gap:9px; min-width:0;">
+                <span class="preset-dot ${getFinishTextureClass(sp.finish)}" style="background:${sp.colorHex};"></span>
+                <div style="min-width:0;">
+                  <div style="font-size:0.82rem; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                    ${escapeHtml(req.name)} → ${escapeHtml(sp.colorName)}
+                  </div>
+                  <div style="font-size:0.7rem; font-family:var(--font-mono); color:var(--text-secondary);">
+                    ${escapeHtml(sp.brand)} ${escapeHtml(sp.material)} (${escapeHtml(sp.finish)})
+                  </div>
+                </div>
+              </div>
+              <span class="status-tag ${tagClass}">${tagText}</span>
+            </div>
+          `;
+        }).join('');
+
         const autoLoadBtnHtml = (state.mwMode === 'ams' && !exceedsAms && shelfMatches.length > 0 && missingCount === 0)
           ? `<button type="button" id="btn-mw-autoload-ams" class="btn btn-primary" style="width:100%; margin-top:6px;">Cargar colores compatibles en el AMS</button>`
           : '';
