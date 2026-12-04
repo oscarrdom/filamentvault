@@ -610,6 +610,9 @@
       flex-wrap: wrap;
       gap: 8px;
       margin-bottom: 14px;
+      max-height: 196px;
+      overflow-y: auto;
+      padding: 4px 2px;
     }
 
     .preset-chip {
@@ -623,6 +626,16 @@
       font-size: 0.78rem;
       font-weight: 600;
       color: var(--text-main);
+    }
+
+    .preset-code {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 800;
+      color: var(--primary);
+      background: var(--primary-soft);
+      padding: 1px 6px;
+      border-radius: 6px;
     }
 
     .preset-chip:hover {
@@ -1500,8 +1513,9 @@
         <div class="mw-layout">
           <!-- Columna izquierda: selección de colores -->
           <div>
-            <div class="mw-section-label">
-              <span>1. AÑADE LOS COLORES QUE PIDE EL MODELO</span>
+            <div class="mw-section-label" style="flex-wrap:wrap; gap:8px;">
+              <span>1. CATÁLOGO OFICIAL BAMBU LAB (MAKERWORLD)</span>
+              <input type="search" id="mw-preset-search" class="input-control" placeholder="Filtrar código o color (ej. 10100, Jade, Matte...)" style="padding:5px 10px; font-size:0.76rem; min-width:210px;" />
             </div>
 
             <div id="mw-presets-container" class="preset-colors-wrap"></div>
@@ -1977,22 +1991,65 @@
       };
 
       const MW_PRESETS = [
-        { name: 'Blanco', hex: '#FFFFFF', finish: 'Basic' },
-        { name: 'Negro', hex: '#18181B', finish: 'Basic' },
-        { name: 'Gris', hex: '#71717A', finish: 'Basic' },
-        { name: 'Mármol', hex: '#E5E7EB', finish: 'Marble' },
-        { name: 'Madera', hex: '#A97142', finish: 'Wood' },
-        { name: 'Rojo', hex: '#DC2626', finish: 'Basic' },
-        { name: 'Naranja', hex: '#EA580C', finish: 'Basic' },
-        { name: 'Amarillo', hex: '#EAB308', finish: 'Basic' },
-        { name: 'Verde', hex: '#16A34A', finish: 'Basic' },
-        { name: 'Azul', hex: '#2563EB', finish: 'Basic' },
-        { name: 'Morado', hex: '#9333EA', finish: 'Basic' },
-        { name: 'Rosa', hex: '#DB2777', finish: 'Basic' },
-        { name: 'Marrón', hex: '#78350F', finish: 'Basic' },
-        { name: 'Piel', hex: '#E5B887', finish: 'Basic' },
-        { name: 'Oro', hex: '#D4AF37', finish: 'Silk' },
-        { name: 'Plata', hex: '#CBD5E1', finish: 'Silk' }
+        { code: '10100', name: 'Jade White', hex: '#FFFFFF', finish: 'Basic', material: 'PLA' },
+        { code: '10101', name: 'Black', hex: '#000000', finish: 'Basic', material: 'PLA' },
+        { code: '10102', name: 'Silver', hex: '#A6A9AA', finish: 'Basic', material: 'PLA' },
+        { code: '10103', name: 'Gray', hex: '#8E9089', finish: 'Basic', material: 'PLA' },
+        { code: '10104', name: 'Blue Grey', hex: '#5B6579', finish: 'Basic', material: 'PLA' },
+        { code: '10105', name: 'Dark Gray', hex: '#545454', finish: 'Basic', material: 'PLA' },
+        { code: '10200', name: 'Red', hex: '#C12E1F', finish: 'Basic', material: 'PLA' },
+        { code: '10201', name: 'Magenta', hex: '#EC008C', finish: 'Basic', material: 'PLA' },
+        { code: '10202', name: 'Pink', hex: '#F55A74', finish: 'Basic', material: 'PLA' },
+        { code: '10203', name: 'Hot Pink', hex: '#F5547C', finish: 'Basic', material: 'PLA' },
+        { code: '10300', name: 'Orange', hex: '#FF6A13', finish: 'Basic', material: 'PLA' },
+        { code: '10301', name: 'Pumpkin Orange', hex: '#FF9016', finish: 'Basic', material: 'PLA' },
+        { code: '10400', name: 'Yellow', hex: '#F4EE2A', finish: 'Basic', material: 'PLA' },
+        { code: '10401', name: 'Gold', hex: '#E4BD68', finish: 'Basic', material: 'PLA' },
+        { code: '10402', name: 'Sunflower Yellow', hex: '#FEC600', finish: 'Basic', material: 'PLA' },
+        { code: '10500', name: 'Bambu Green', hex: '#00AE42', finish: 'Basic', material: 'PLA' },
+        { code: '10501', name: 'Mistletoe Green', hex: '#3F8E43', finish: 'Basic', material: 'PLA' },
+        { code: '10502', name: 'Bright Green', hex: '#BECF00', finish: 'Basic', material: 'PLA' },
+        { code: '10600', name: 'Blue', hex: '#0A2989', finish: 'Basic', material: 'PLA' },
+        { code: '10601', name: 'Cyan', hex: '#0086D6', finish: 'Basic', material: 'PLA' },
+        { code: '10602', name: 'Turquoise', hex: '#00B1B7', finish: 'Basic', material: 'PLA' },
+        { code: '10603', name: 'Cobalt Blue', hex: '#0056B8', finish: 'Basic', material: 'PLA' },
+        { code: '10700', name: 'Purple', hex: '#5E43B7', finish: 'Basic', material: 'PLA' },
+        { code: '10701', name: 'Indigo Purple', hex: '#482960', finish: 'Basic', material: 'PLA' },
+        { code: '10800', name: 'Brown', hex: '#9D432C', finish: 'Basic', material: 'PLA' },
+        { code: '10801', name: 'Beige', hex: '#F7E6DE', finish: 'Basic', material: 'PLA' },
+        { code: '10802', name: 'Cocoa Brown', hex: '#6F5034', finish: 'Basic', material: 'PLA' },
+        { code: '10803', name: 'Bronze', hex: '#847D48', finish: 'Basic', material: 'PLA' },
+        { code: '11100', name: 'Matte Ivory White', hex: '#FFFFFF', finish: 'Matte', material: 'PLA' },
+        { code: '11101', name: 'Matte Charcoal', hex: '#000000', finish: 'Matte', material: 'PLA' },
+        { code: '11102', name: 'Matte Ash Gray', hex: '#9B9EA0', finish: 'Matte', material: 'PLA' },
+        { code: '11103', name: 'Matte Nardo Gray', hex: '#757575', finish: 'Matte', material: 'PLA' },
+        { code: '11200', name: 'Matte Scarlet Red', hex: '#DE4343', finish: 'Matte', material: 'PLA' },
+        { code: '11201', name: 'Matte Sakura Pink', hex: '#E8AFCF', finish: 'Matte', material: 'PLA' },
+        { code: '11202', name: 'Matte Dark Red', hex: '#BB3D43', finish: 'Matte', material: 'PLA' },
+        { code: '11203', name: 'Matte Plum', hex: '#950051', finish: 'Matte', material: 'PLA' },
+        { code: '11300', name: 'Matte Mandarin Orange', hex: '#F99963', finish: 'Matte', material: 'PLA' },
+        { code: '11400', name: 'Matte Lemon Yellow', hex: '#F7D959', finish: 'Matte', material: 'PLA' },
+        { code: '11500', name: 'Matte Grass Green', hex: '#61C680', finish: 'Matte', material: 'PLA' },
+        { code: '11501', name: 'Matte Dark Green', hex: '#68724D', finish: 'Matte', material: 'PLA' },
+        { code: '11502', name: 'Matte Apple Green', hex: '#C2E189', finish: 'Matte', material: 'PLA' },
+        { code: '11600', name: 'Matte Ice Blue', hex: '#A3D8E1', finish: 'Matte', material: 'PLA' },
+        { code: '11601', name: 'Matte Marine Blue', hex: '#0078BF', finish: 'Matte', material: 'PLA' },
+        { code: '11602', name: 'Matte Dark Blue', hex: '#042F56', finish: 'Matte', material: 'PLA' },
+        { code: '11603', name: 'Matte Sky Blue', hex: '#56B7E6', finish: 'Matte', material: 'PLA' },
+        { code: '11700', name: 'Matte Lilac Purple', hex: '#AE96D4', finish: 'Matte', material: 'PLA' },
+        { code: '11800', name: 'Matte Latte Brown', hex: '#D3B7A7', finish: 'Matte', material: 'PLA' },
+        { code: '11801', name: 'Matte Dark Brown', hex: '#7D6556', finish: 'Matte', material: 'PLA' },
+        { code: '11802', name: 'Matte Desert Tan', hex: '#E8DBB7', finish: 'Matte', material: 'PLA' },
+        { code: '11803', name: 'Matte Terracotta', hex: '#B15533', finish: 'Matte', material: 'PLA' },
+        { code: '11804', name: 'Matte Caramel', hex: '#AE835B', finish: 'Matte', material: 'PLA' },
+        { code: '11805', name: 'Matte Bone White', hex: '#CBC6B8', finish: 'Matte', material: 'PLA' },
+        { code: '13103', name: 'White Marble', hex: '#F7F3F0', finish: 'Marble', material: 'PLA' },
+        { code: '13104', name: 'Red Granite Marble', hex: '#AD4E38', finish: 'Marble', material: 'PLA' },
+        { code: '13105', name: 'Wood Classic Birch', hex: '#D6B892', finish: 'Wood', material: 'PLA' },
+        { code: '13801', name: 'Wood Black Walnut', hex: '#4F3727', finish: 'Wood', material: 'PLA' },
+        { code: '13400', name: 'Silk Gold', hex: '#F4A925', finish: 'Silk', material: 'PLA' },
+        { code: '13101', name: 'Silk Silver', hex: '#C8C8C8', finish: 'Silk', material: 'PLA' },
+        { code: '13800', name: 'Silk Copper', hex: '#AA6443', finish: 'Silk', material: 'PLA' }
       ];
 
       function getFinishTextureClass(finish) {
@@ -2343,11 +2400,21 @@
       function renderMwPresets() {
         const container = document.getElementById('mw-presets-container');
         if (!container) return;
-        container.innerHTML = MW_PRESETS.map(p => {
+        const query = (document.getElementById('mw-preset-search')?.value || '').trim().toLowerCase();
+        const filteredPresets = MW_PRESETS.filter(p =>
+          !query ||
+          p.code.toLowerCase().includes(query) ||
+          p.name.toLowerCase().includes(query) ||
+          p.finish.toLowerCase().includes(query) ||
+          p.hex.toLowerCase().includes(query)
+        );
+
+        container.innerHTML = filteredPresets.map(p => {
           const texClass = getFinishTextureClass(p.finish);
           return `
-            <button type="button" class="preset-chip" data-preset-name="${escapeHtml(p.name)}" data-preset-hex="${p.hex}" data-preset-finish="${escapeHtml(p.finish || 'Basic')}">
+            <button type="button" class="preset-chip" data-preset-code="${escapeHtml(p.code)}" data-preset-name="${escapeHtml(p.name)}" data-preset-hex="${p.hex}" data-preset-finish="${escapeHtml(p.finish || 'Basic')}" title="${escapeHtml(p.code)} · ${escapeHtml(p.name)} (${p.hex})">
               <span class="preset-dot ${texClass}" style="background-color:${p.hex};"></span>
+              <span class="preset-code">${escapeHtml(p.code)}</span>
               <span>${escapeHtml(p.name)}</span>
             </button>
           `;
@@ -2355,11 +2422,13 @@
 
         container.querySelectorAll('[data-preset-hex]').forEach(btn => {
           btn.addEventListener('click', () => {
+            const code = btn.getAttribute('data-preset-code');
             const name = btn.getAttribute('data-preset-name');
             const hex = btn.getAttribute('data-preset-hex');
             const finish = btn.getAttribute('data-preset-finish') || 'Basic';
             const mat = document.getElementById('mw-custom-mat')?.value || 'ANY';
-            addMakerWorldColor(name, hex, mat, finish);
+            const displayName = code ? `${code} ${name}` : name;
+            addMakerWorldColor(displayName, hex, mat, finish);
           });
         });
       }
@@ -3406,6 +3475,7 @@
           state.mwColors = [];
           renderMakerWorld();
         });
+        document.getElementById('mw-preset-search').addEventListener('input', renderMwPresets);
 
         // Filtros de estantería
         document.getElementById('filter-search').addEventListener('input', renderShelf);
