@@ -388,9 +388,91 @@
       }
     }
 
-    @media (max-width: 520px) {
+    @media (max-width: 540px) {
+      .header-inner {
+        padding: 10px 14px;
+        gap: 10px;
+      }
+
+      .brand-subtitle {
+        display: none;
+      }
+
+      .main-tabs {
+        width: 100%;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+      }
+
+      .tab-btn {
+        justify-content: center;
+        padding: 8px 10px;
+        font-size: 0.78rem;
+      }
+
+      .header-actions {
+        width: 100%;
+        justify-content: space-between;
+        gap: 6px;
+      }
+
+      .drive-pill {
+        flex: 1 1 auto;
+        min-width: 0;
+        justify-content: space-between;
+      }
+
+      #drive-status-text {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .header-actions .btn {
+        padding: 7px 10px;
+        font-size: 0.78rem;
+      }
+
+      #btn-add-spool {
+        flex: 1 1 100%;
+      }
+
+      .main-container {
+        padding: 14px 12px 56px;
+        gap: 16px;
+      }
+
+      .panel {
+        padding: 14px;
+      }
+
+      .ams-header-meta {
+        width: 100%;
+        flex-direction: column;
+        align-items: flex-start !important;
+        gap: 4px !important;
+      }
+
       .ams-grid {
         grid-template-columns: 1fr;
+        gap: 8px;
+      }
+
+      .ams-slot-card {
+        padding: 10px 12px;
+        gap: 10px;
+        min-width: 0;
+      }
+
+      .ams-slot-badge {
+        width: 32px;
+        height: 32px;
+        font-size: 0.76rem;
+      }
+
+      .ams-color-dot {
+        width: 20px;
+        height: 20px;
       }
     }
 
@@ -404,6 +486,8 @@
       gap: 12px;
       text-align: left;
       width: 100%;
+      min-width: 0;
+      overflow: hidden;
     }
 
     .ams-slot-card:hover {
@@ -1363,7 +1447,7 @@
             <span class="status-dot synced"></span>
             <span id="ams-heading">ESTADO ACTUAL DEL AMS</span>
           </div>
-          <div style="display:flex; align-items:center; gap:10px; font-size:0.78rem;">
+          <div class="ams-header-meta" style="display:flex; align-items:center; flex-wrap:wrap; gap:10px; font-size:0.78rem;">
             <span id="ams-occupied-badge" class="stat-pill emerald">0/4 ranuras ocupadas</span>
             <span style="color:var(--text-secondary);">Clic en una ranura para asignar o cambiar bobina</span>
           </div>
@@ -1813,7 +1897,7 @@
           Estado: Almacenamiento local activo.
         </div>
         <div class="modal-actions">
-          <button type="button" id="btn-drive-disconnect" class="btn btn-danger">Desconectar</button>
+          <button type="button" id="btn-drive-disconnect" class="btn btn-danger">Cerrar sesión de Drive</button>
           <button type="button" id="btn-drive-save-connect" class="btn btn-primary">Guardar y Conectar</button>
         </div>
       </div>
@@ -1832,6 +1916,10 @@
 
       const STORAGE_KEY = 'filamentvault_unified_v2';
       const DRIVE_CLIENT_KEY = 'filamentvault_drive_client_id';
+      const DRIVE_TOKEN_KEY = 'fv_drive_access_token';
+      const DRIVE_EXPIRES_KEY = 'fv_drive_expires_at';
+      const DRIVE_CONNECTED_KEY = 'fv_drive_connected';
+      const DRIVE_FILE_ID_KEY = 'fv_drive_file_id';
       const DRIVE_FILENAME = 'filamentvault-data.json';
 
       const MATERIAL_PROPS = {
@@ -1925,6 +2013,8 @@
         calcLinkedSpoolId: '',
         calcEstimatedGrams: 0,
         driveToken: null,
+        driveExpiresAt: 0,
+        driveRefreshTimer: null,
         driveFileId: null,
         driveClientId: ''
       };
@@ -2056,6 +2146,7 @@
           document.getElementById('theme-icon').textContent = savedTheme === 'dark' ? '☀️' : '🌙';
 
           state.driveClientId = localStorage.getItem(DRIVE_CLIENT_KEY) || '';
+          state.driveFileId = localStorage.getItem(DRIVE_FILE_ID_KEY) || null;
           document.getElementById('drive-client-id').value = state.driveClientId;
 
           const rawStr = localStorage.getItem(STORAGE_KEY);
@@ -2202,37 +2293,42 @@
          COMPROBADOR DE COMPATIBILIDAD MAKERWORLD
          ====================================================================== */
       function renderMwPresets() {
-        const wrap = document.getElementById('mw-presets-container');
-        wrap.innerHTML = MW_PRESETS.map(p => `
+        const container = document.getElementById('mw-presets-container');
+        if (!container) return;
+        container.innerHTML = MW_PRESETS.map(p => `
           <button type="button" class="preset-chip" data-preset-name="${escapeHtml(p.name)}" data-preset-hex="${p.hex}">
             <span class="preset-dot" style="background:${p.hex};"></span>
             <span>${escapeHtml(p.name)}</span>
           </button>
         `).join('');
 
-        wrap.querySelectorAll('.preset-chip').forEach(btn => {
+        container.querySelectorAll('[data-preset-hex]').forEach(btn => {
           btn.addEventListener('click', () => {
-            addMakerWorldColor(
-              btn.getAttribute('data-preset-name'),
-              btn.getAttribute('data-preset-hex'),
-              'ANY'
-            );
+            const name = btn.getAttribute('data-preset-name');
+            const hex = btn.getAttribute('data-preset-hex');
+            const mat = document.getElementById('mw-custom-mat')?.value || 'ANY';
+            addMakerWorldColor(name, hex, mat);
           });
         });
       }
 
       function addMakerWorldColor(name, hex, material = 'ANY') {
+        if (state.mwMode === 'ams' && state.mwColors.length >= 4) {
+          showToast('En modo Multicolor AMS el máximo son 4 colores', 'amber');
+          return;
+        }
         state.mwColors.push({
-          id: 'mwc-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
-          name: name || hex,
+          id: 'mw-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+          name: String(name || hex).trim(),
           hex: normalizeHex(hex),
-          material
+          material: material || 'ANY'
         });
         renderMakerWorld();
       }
 
-      function findBestMatchForColor(req) {
+      function findBestSpoolForColor(req, usedIds = new Set()) {
         const candidates = state.spools.filter(sp => {
+          if (usedIds.has(sp.id)) return false;
           if (req.material !== 'ANY' && sp.material !== req.material) return false;
           return getTotalStockGrams(sp) > 0;
         });
@@ -2245,156 +2341,430 @@
         for (const sp of candidates) {
           const dist = colorDistance(req.hex, sp.colorHex);
           const inAms = Boolean(getSpoolAmsSlot(sp.id));
-          // Prioriza cercanía cromática y da ligera ventaja si ya está cargada en el AMS
-          const score = dist - (inAms ? 12 : 0);
+          // Priorizar cercanía cromática y dar ligera ventaja a bobinas ya cargadas en AMS
+          const score = dist - (inAms ? 14 : 0);
           if (score < bestScore) {
             bestScore = score;
-            best = { spool: sp, distance: dist, inAmsSlot: getSpoolAmsSlot(sp.id) };
+            best = { spool: sp, distance: dist, inAms };
           }
         }
 
-        // Umbral perceptual razonable (hasta ~165 cubre variaciones de tono del mismo color)
-        if (!best || best.distance > 165) return null;
+        // Umbral perceptual de compatibilidad de color
+        if (!best || best.distance > 185) return null;
         return best;
       }
 
       function renderMakerWorld() {
-        document.getElementById('mw-design-count-label').textContent = `COLORES DEL DISEÑO (${state.mwColors.length})`;
-        const listBox = document.getElementById('mw-selected-colors');
+        const selectedBox = document.getElementById('mw-selected-colors');
+        const countLabel = document.getElementById('mw-design-count-label');
         const resultPanel = document.getElementById('mw-result-panel');
+        if (!selectedBox || !countLabel || !resultPanel) return;
+
+        countLabel.textContent = `COLORES DEL DISEÑO (${state.mwColors.length})`;
 
         if (state.mwColors.length === 0) {
-          listBox.innerHTML = `<span style="font-size:0.8rem; color:var(--text-muted);">Pulsa sobre los colores de arriba para simular un modelo de MakerWorld.</span>`;
+          selectedBox.innerHTML = `<span style="font-size:0.8rem; color:var(--text-muted);">Pulsa sobre los colores de arriba para simular un modelo de MakerWorld.</span>`;
           resultPanel.innerHTML = `
-            <div style="text-align:center; padding:18px;">
-              <div style="font-size:1.8rem; margin-bottom:8px;">🧩</div>
-              <h3 style="font-size:1rem; font-weight:800;">Esperando colores del modelo</h3>
-              <p style="font-size:0.8rem; color:var(--text-secondary); margin-top:4px;">
-                Añade entre 1 y 4 colores (o más si es por piezas) para comprobar al instante tus bobinas, AMS y reserva en almacén.
+            <div style="text-align:center; padding:12px;">
+              <div style="font-size:1.8rem; margin-bottom:8px;">🎨</div>
+              <div style="font-size:1rem; font-weight:800;">Esperando colores del modelo</div>
+              <p style="font-size:0.82rem; color:var(--text-secondary); margin-top:4px;">
+                Añade entre 1 y 4 colores (o más si es por piezas) para comprobar al instante tus bobinas en AMS, estantería o almacén.
               </p>
             </div>
           `;
           return;
         }
 
-        listBox.innerHTML = state.mwColors.map(c => `
+        selectedBox.innerHTML = state.mwColors.map(c => `
           <span class="mw-req-chip">
             <span class="preset-dot" style="background:${c.hex};"></span>
-            <span>${escapeHtml(c.name)}${c.material !== 'ANY' ? ` (${c.material})` : ''}</span>
-            <button type="button" data-remove-mwc="${c.id}" style="color:var(--text-secondary); font-weight:800;">✕</button>
+            <span>${escapeHtml(c.name)}</span>
+            ${c.material !== 'ANY' ? `<span class="material-badge">${escapeHtml(c.material)}</span>` : ''}
+            <button type="button" data-remove-mw="${c.id}" style="color:var(--text-secondary); font-weight:800; padding:0 3px;" title="Quitar color">✕</button>
           </span>
         `).join('');
 
-        listBox.querySelectorAll('[data-remove-mwc]').forEach(btn => {
+        selectedBox.querySelectorAll('[data-remove-mw]').forEach(btn => {
           btn.addEventListener('click', () => {
-            const id = btn.getAttribute('data-remove-mwc');
-            state.mwColors = state.mwColors.filter(x => x.id !== id);
+            const id = btn.getAttribute('data-remove-mw');
+            state.mwColors = state.mwColors.filter(item => item.id !== id);
             renderMakerWorld();
           });
         });
 
         const exceedsAms = state.mwMode === 'ams' && state.mwColors.length > 4;
-        const evals = state.mwColors.map(req => {
-          const match = findBestMatchForColor(req);
-          if (!match) return { req, status: 'MISSING', match: null };
-          const sp = match.spool;
-          const openLow = sp.remainingWeight < 80;
-          const hasReserve = sp.sealedSpools > 0;
-          if (openLow && hasReserve) return { req, status: 'RESERVE', match };
-          if (match.inAmsSlot) return { req, status: 'AMS', match };
-          return { req, status: 'SHELF', match };
+        const usedIds = new Set();
+        const evaluations = state.mwColors.map(req => {
+          const match = findBestSpoolForColor(req, usedIds);
+          if (match) usedIds.add(match.spool.id);
+          return { req, match };
         });
 
-        const missingCount = evals.filter(e => e.status === 'MISSING').length;
-        const shelfToLoad = evals
-          .filter(e => e.match && !e.match.inAmsSlot)
-          .map(e => e.match.spool.id)
-          .filter((v, i, a) => a.indexOf(v) === i);
+        const missingCount = evaluations.filter(e => !e.match).length;
+        const shelfMatches = evaluations.filter(e => e.match && !e.match.inAms);
+        const allOk = !exceedsAms && missingCount === 0;
 
-        let headline = '';
-        let headlineColor = 'var(--primary)';
+        let bannerHtml = '';
         if (exceedsAms) {
-          headline = `⚠️ El diseño pide ${state.mwColors.length} colores (máx. 4 en un AMS)`;
-          headlineColor = 'var(--amber)';
-        } else if (missingCount === 0) {
-          headline = '✅ ¡Puedes imprimir este diseño con tus existencias!';
+          bannerHtml = `
+            <div style="padding:10px 12px; border-radius:10px; background:var(--amber-soft); border:1px solid var(--amber-border); color:var(--amber); font-size:0.82rem; font-weight:700;">
+              ⚠️ Este diseño pide ${state.mwColors.length} colores y el modo AMS está limitado a 4. Cambia a "Por piezas / Sin límite".
+            </div>
+          `;
+        } else if (allOk) {
+          bannerHtml = `
+            <div style="padding:10px 12px; border-radius:10px; background:var(--primary-soft); border:1px solid var(--primary-border); color:var(--primary); font-size:0.84rem; font-weight:800;">
+              ✅ ¡Listo para imprimir! Tienes todos los colores necesarios en tu inventario.
+            </div>
+          `;
         } else {
-          headline = `❌ Faltan ${missingCount} ${missingCount === 1 ? 'color compatible' : 'colores compatibles'}`;
-          headlineColor = 'var(--danger)';
+          bannerHtml = `
+            <div style="padding:10px 12px; border-radius:10px; background:var(--danger-soft); border:1px solid rgba(239,68,68,0.35); color:var(--danger); font-size:0.82rem; font-weight:700;">
+              ❌ Te faltan ${missingCount} ${missingCount === 1 ? 'color compatible' : 'colores compatibles'} en tu catálogo.
+            </div>
+          `;
         }
 
-        const rowsHtml = evals.map(({ req, status, match }) => {
-          if (status === 'MISSING') {
+        const listHtml = evaluations.map(({ req, match }) => {
+          if (!match) {
             return `
               <div class="mw-eval-item">
-                <div style="display:flex; align-items:center; gap:9px;">
-                  <span class="preset-dot" style="background:${req.hex}; width:16px; height:16px;"></span>
-                  <div>
+                <div style="display:flex; align-items:center; gap:9px; min-width:0;">
+                  <span class="preset-dot" style="background:${req.hex};"></span>
+                  <div style="min-width:0;">
                     <div style="font-size:0.82rem; font-weight:700;">${escapeHtml(req.name)}</div>
-                    <div style="font-size:0.72rem; color:var(--danger);">Sin bobina compatible en inventario</div>
+                    <div style="font-size:0.72rem; color:var(--text-secondary);">Sin bobina compatible</div>
                   </div>
                 </div>
-                <span class="status-tag tag-missing">FALTA COLOR</span>
+                <span class="status-tag tag-missing">FALTA</span>
               </div>
             `;
           }
 
           const sp = match.spool;
-          const reserveNote = sp.sealedSpools > 0 ? ` + ${sp.sealedSpools} almacén` : '';
-          let tagHtml = `<span class="status-tag tag-shelf">EN ESTANTERÍA</span>`;
-          if (status === 'AMS') tagHtml = `<span class="status-tag tag-ams">LISTO EN ${match.inAmsSlot}</span>`;
-          if (status === 'RESERVE') tagHtml = `<span class="status-tag tag-reserve">RESERVA ALMACÉN</span>`;
+          const slot = getSpoolAmsSlot(sp.id);
+          const needsReserve = sp.remainingWeight < 40 && sp.sealedSpools > 0;
+          const tagClass = slot ? 'tag-ams' : needsReserve ? 'tag-reserve' : 'tag-shelf';
+          const tagText = slot
+            ? `AMS ${slot}`
+            : needsReserve
+              ? `ABRIR RESERVA (+${sp.sealedSpools})`
+              : 'ESTANTERÍA';
 
           return `
             <div class="mw-eval-item">
               <div style="display:flex; align-items:center; gap:9px; min-width:0;">
-                <span class="preset-dot" style="background:${sp.colorHex}; width:16px; height:16px;"></span>
+                <span class="preset-dot" style="background:${sp.colorHex};"></span>
                 <div style="min-width:0;">
                   <div style="font-size:0.82rem; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                    ${escapeHtml(req.name)} → <span style="color:var(--primary);">${escapeHtml(sp.colorName)}</span>
+                    ${escapeHtml(req.name)} → ${escapeHtml(sp.colorName)}
                   </div>
                   <div style="font-size:0.72rem; font-family:var(--font-mono); color:var(--text-secondary);">
-                    ${escapeHtml(sp.brand)} ${escapeHtml(sp.material)} · ${formatGrams(sp.remainingWeight)}g${reserveNote}
+                    ${escapeHtml(sp.brand)} ${escapeHtml(sp.material)} · ${formatGrams(sp.remainingWeight)}g${sp.sealedSpools > 0 ? ` (+${sp.sealedSpools} almacén)` : ''}
                   </div>
                 </div>
               </div>
-              ${tagHtml}
+              <span class="status-tag ${tagClass}">${tagText}</span>
             </div>
           `;
         }).join('');
 
-        const autoLoadBtn = shelfToLoad.length > 0 && state.mwMode === 'ams'
-          ? `<button type="button" id="btn-mw-autoload-ams" class="btn btn-primary" style="width:100%; margin-top:6px;">Cargar compatibles en AMS (A1-A4)</button>`
+        const autoLoadBtnHtml = (state.mwMode === 'ams' && !exceedsAms && shelfMatches.length > 0 && missingCount === 0)
+          ? `<button type="button" id="btn-mw-autoload-ams" class="btn btn-primary" style="width:100%; margin-top:6px;">Cargar colores compatibles en el AMS</button>`
           : '';
 
         resultPanel.innerHTML = `
-          <div>
-            <div style="font-size:0.95rem; font-weight:800; color:${headlineColor};">${headline}</div>
-            <div class="mw-eval-list">${rowsHtml}</div>
-            ${autoLoadBtn}
-          </div>
+          ${bannerHtml}
+          <div class="mw-eval-list">${listHtml}</div>
+          ${autoLoadBtnHtml}
         `;
 
-        const loadBtn = document.getElementById('btn-mw-autoload-ams');
-        if (loadBtn) {
-          loadBtn.addEventListener('click', () => {
+        const autoBtn = document.getElementById('btn-mw-autoload-ams');
+        if (autoBtn) {
+          autoBtn.addEventListener('click', () => {
             const slots = ['A1', 'A2', 'A3', 'A4'];
-            const alreadyIn = new Set(Object.values(state.amsSlots).filter(Boolean));
-            const toAssign = shelfToLoad.filter(id => !alreadyIn.has(id));
-            let idx = 0;
-            for (const s of slots) {
-              if (!state.amsSlots[s] && idx < toAssign.length) {
-                state.amsSlots[s] = toAssign[idx++];
-              }
-            }
-            for (const s of slots) {
-              if (idx < toAssign.length && !shelfToLoad.includes(state.amsSlots[s])) {
-                state.amsSlots[s] = toAssign[idx++];
-              }
-            }
+            const matchedSpools = evaluations.map(e => e.match?.spool).filter(Boolean);
+            slots.forEach((slot, i) => {
+              state.amsSlots[slot] = matchedSpools[i] ? matchedSpools[i].id : null;
+            });
             saveState(true);
-            showToast('Bobinas compatibles cargadas en el AMS');
+            showToast('Bobinas cargadas en el AMS según el perfil de MakerWorld');
           });
+        }
+      }
+
+      /* ======================================================================
+         GOOGLE DRIVE SINCRONIZACIÓN PERSISTENTE Y RENOVACIÓN SILENCIOSA
+         ====================================================================== */
+      function setDriveUiStatus(text, synced = false) {
+        document.getElementById('drive-status-text').textContent = text;
+        const dot = document.getElementById('drive-dot');
+        if (synced) dot.classList.add('synced');
+        else dot.classList.remove('synced');
+      }
+
+      function persistDriveSession(accessToken, expiresInSec) {
+        const safeSeconds = Math.max(300, Number(expiresInSec) || 3600);
+        const expiresAt = Date.now() + safeSeconds * 1000;
+        state.driveToken = accessToken;
+        state.driveExpiresAt = expiresAt;
+        try {
+          localStorage.setItem(DRIVE_TOKEN_KEY, accessToken);
+          localStorage.setItem(DRIVE_EXPIRES_KEY, String(expiresAt));
+          localStorage.setItem(DRIVE_CONNECTED_KEY, 'true');
+        } catch (err) {
+          console.warn('No se pudo persistir el token de Drive:', err);
+        }
+        scheduleSilentDriveRefresh();
+      }
+
+      function clearDriveSession() {
+        state.driveToken = null;
+        state.driveExpiresAt = 0;
+        state.driveFileId = null;
+        if (state.driveRefreshTimer) {
+          clearTimeout(state.driveRefreshTimer);
+          state.driveRefreshTimer = null;
+        }
+        try {
+          localStorage.removeItem(DRIVE_TOKEN_KEY);
+          localStorage.removeItem(DRIVE_EXPIRES_KEY);
+          localStorage.removeItem(DRIVE_CONNECTED_KEY);
+          localStorage.removeItem(DRIVE_FILE_ID_KEY);
+        } catch (err) {
+          console.warn('No se pudo limpiar la sesión de Drive:', err);
+        }
+      }
+
+      function scheduleSilentDriveRefresh() {
+        if (state.driveRefreshTimer) {
+          clearTimeout(state.driveRefreshTimer);
+          state.driveRefreshTimer = null;
+        }
+        if (!state.driveExpiresAt || !state.driveClientId) return;
+        // Renovar silenciosamente 5 minutos antes de expirar
+        const delayMs = Math.max(30000, state.driveExpiresAt - Date.now() - 5 * 60 * 1000);
+        state.driveRefreshTimer = setTimeout(() => {
+          requestDriveToken({ silent: true });
+        }, delayMs);
+      }
+
+      function ensureGoogleIdentityScript() {
+        return new Promise((resolve, reject) => {
+          if (window.google?.accounts?.oauth2) {
+            resolve();
+            return;
+          }
+          const existing = document.querySelector('script[data-gis-sdk]');
+          if (existing) {
+            existing.addEventListener('load', () => resolve());
+            existing.addEventListener('error', () => reject(new Error('No se pudo cargar Google SDK')));
+            return;
+          }
+          const s = document.createElement('script');
+          s.src = 'https://accounts.google.com/gsi/client';
+          s.async = true;
+          s.defer = true;
+          s.setAttribute('data-gis-sdk', '1');
+          s.onload = () => resolve();
+          s.onerror = () => reject(new Error('Sin conexión a Google Identity Services'));
+          document.head.appendChild(s);
+        });
+      }
+
+      async function requestDriveToken({ silent = false, pullRemoteFirst = false } = {}) {
+        const clientId = state.driveClientId.trim();
+        if (!clientId) {
+          if (!silent) document.getElementById('modal-drive').classList.remove('hidden');
+          return;
+        }
+        try {
+          setDriveUiStatus(silent ? 'Renovando sesión...' : 'Conectando...', false);
+          await ensureGoogleIdentityScript();
+          const tokenClient = window.google.accounts.oauth2.initTokenClient({
+            client_id: clientId,
+            scope: 'https://www.googleapis.com/auth/drive.file',
+            callback: async (resp) => {
+              if (resp && resp.access_token) {
+                persistDriveSession(resp.access_token, resp.expires_in);
+                await syncWithGoogleDrive({ pullRemoteFirst });
+              } else if (silent) {
+                setDriveUiStatus('Reconectar Drive', false);
+                document.getElementById('drive-modal-status').textContent =
+                  'Estado: Sesión expirada. Pulsa "↻" o "Guardar y Conectar" para renovar.';
+              } else {
+                setDriveUiStatus('Drive Local', false);
+              }
+            },
+            error_callback: () => {
+              if (silent) {
+                setDriveUiStatus('Reconectar Drive', false);
+                document.getElementById('drive-modal-status').textContent =
+                  'Estado: El navegador requiere confirmación manual para renovar Drive.';
+              } else {
+                setDriveUiStatus('Drive Local', false);
+                showToast('No se completó el inicio de sesión con Google Drive', 'amber');
+              }
+            }
+          });
+          tokenClient.requestAccessToken({ prompt: silent ? '' : 'consent' });
+        } catch (err) {
+          setDriveUiStatus(silent ? 'Reconectar Drive' : 'Drive Local', false);
+          if (!silent) {
+            showToast('No se pudo conectar con Google Drive (modo local activo)', 'amber');
+          }
+        }
+      }
+
+      async function connectAndSyncGoogleDrive() {
+        const clientId = state.driveClientId.trim();
+        if (!clientId) {
+          document.getElementById('modal-drive').classList.remove('hidden');
+          return;
+        }
+        const marginMs = 2 * 60 * 1000;
+        if (state.driveToken && state.driveExpiresAt > Date.now() + marginMs) {
+          await syncWithGoogleDrive({ pullRemoteFirst: false });
+          return;
+        }
+        const wasConnected = localStorage.getItem(DRIVE_CONNECTED_KEY) === 'true';
+        await requestDriveToken({ silent: wasConnected, pullRemoteFirst: false });
+      }
+
+      async function restoreDriveSessionOnLoad() {
+        const clientId = state.driveClientId.trim();
+        const wasConnected = localStorage.getItem(DRIVE_CONNECTED_KEY) === 'true';
+        if (!clientId || !wasConnected) return;
+
+        const savedToken = localStorage.getItem(DRIVE_TOKEN_KEY);
+        const savedExpires = Number(localStorage.getItem(DRIVE_EXPIRES_KEY) || 0);
+        const marginMs = 2 * 60 * 1000;
+
+        if (savedToken && savedExpires > Date.now() + marginMs) {
+          state.driveToken = savedToken;
+          state.driveExpiresAt = savedExpires;
+          scheduleSilentDriveRefresh();
+          setDriveUiStatus('Drive Sincronizado', true);
+          document.getElementById('drive-modal-status').textContent =
+            'Estado: Sesión restaurada automáticamente con Google Drive.';
+          await syncWithGoogleDrive({ pullRemoteFirst: true, quiet: true });
+        } else {
+          // Intentar renovación silenciosa sin popup si la sesión de Google sigue abierta en el navegador
+          await requestDriveToken({ silent: true, pullRemoteFirst: true });
+        }
+      }
+
+      async function syncWithGoogleDrive({ pullRemoteFirst = false, quiet = false } = {}) {
+        if (!state.driveToken) return;
+        try {
+          setDriveUiStatus('Sincronizando...', false);
+          const q = encodeURIComponent(`name='${DRIVE_FILENAME}' and trashed=false`);
+          const listRes = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,modifiedTime)`, {
+            headers: { Authorization: `Bearer ${state.driveToken}` }
+          });
+
+          if (listRes.status === 401) {
+            state.driveToken = null;
+            state.driveExpiresAt = 0;
+            localStorage.removeItem(DRIVE_TOKEN_KEY);
+            localStorage.removeItem(DRIVE_EXPIRES_KEY);
+            setDriveUiStatus('Reconectar Drive', false);
+            return;
+          }
+
+          const listData = await listRes.json();
+          const existingFile = listData.files && listData.files[0];
+
+          if (existingFile) {
+            state.driveFileId = existingFile.id;
+            localStorage.setItem(DRIVE_FILE_ID_KEY, existingFile.id);
+
+            if (pullRemoteFirst) {
+              const dlRes = await fetch(`https://www.googleapis.com/drive/v3/files/${existingFile.id}?alt=media`, {
+                headers: { Authorization: `Bearer ${state.driveToken}` }
+              });
+              if (dlRes.ok) {
+                const remoteJson = await dlRes.json();
+                const localRaw = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+                const remoteTime = Date.parse(remoteJson?.updatedAt || '') || 0;
+                const localTime = Date.parse(localRaw?.updatedAt || '') || 0;
+
+                if (remoteTime >= localTime && Array.isArray(remoteJson?.spools)) {
+                  const norm = normalizeDataset(remoteJson);
+                  state.spools = norm.spools;
+                  state.amsSlots = norm.amsSlots;
+                  localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                    version: 2,
+                    updatedAt: remoteJson.updatedAt || new Date().toISOString(),
+                    spools: state.spools,
+                    amsSlots: state.amsSlots
+                  }));
+                  renderAll();
+                } else {
+                  await uploadToGoogleDrive({
+                    version: 2,
+                    updatedAt: localRaw.updatedAt || new Date().toISOString(),
+                    spools: state.spools,
+                    amsSlots: state.amsSlots
+                  });
+                }
+              }
+            } else {
+              await uploadToGoogleDrive({
+                version: 2,
+                updatedAt: new Date().toISOString(),
+                spools: state.spools,
+                amsSlots: state.amsSlots
+              });
+            }
+          } else {
+            await uploadToGoogleDrive({
+              version: 2,
+              updatedAt: new Date().toISOString(),
+              spools: state.spools,
+              amsSlots: state.amsSlots
+            });
+          }
+
+          setDriveUiStatus('Drive Sincronizado', true);
+          document.getElementById('drive-modal-status').textContent =
+            'Estado: Conectado y sincronizado automáticamente con Google Drive.';
+          if (!quiet) showToast('Sincronizado con Google Drive');
+        } catch (err) {
+          setDriveUiStatus('Error Drive', false);
+          if (!quiet) showToast('Error al sincronizar con Google Drive', 'danger');
+        }
+      }
+
+      async function uploadToGoogleDrive(payloadObj) {
+        if (!state.driveToken) return;
+        const metadata = {
+          name: DRIVE_FILENAME,
+          mimeType: 'application/json'
+        };
+        const form = new FormData();
+        form.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
+        form.append('file', new Blob([JSON.stringify(payloadObj, null, 2)], { type: 'application/json' }));
+
+        const url = state.driveFileId
+          ? `https://www.googleapis.com/upload/drive/v3/files/${state.driveFileId}?uploadType=multipart`
+          : 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart';
+
+        const res = await fetch(url, {
+          method: state.driveFileId ? 'PATCH' : 'POST',
+          headers: { Authorization: `Bearer ${state.driveToken}` },
+          body: form
+        });
+        if (res.status === 401) {
+          state.driveToken = null;
+          setDriveUiStatus('Reconectar Drive', false);
+          return;
+        }
+        const data = await res.json();
+        if (data && data.id) {
+          state.driveFileId = data.id;
+          localStorage.setItem(DRIVE_FILE_ID_KEY, data.id);
         }
       }
 
@@ -2812,124 +3182,6 @@
       }
 
       /* ======================================================================
-         GOOGLE DRIVE SINCRONIZACIÓN OPCIONAL
-         ====================================================================== */
-      function setDriveUiStatus(text, synced = false) {
-        document.getElementById('drive-status-text').textContent = text;
-        const dot = document.getElementById('drive-dot');
-        if (synced) dot.classList.add('synced');
-        else dot.classList.remove('synced');
-      }
-
-      function ensureGoogleIdentityScript() {
-        return new Promise((resolve, reject) => {
-          if (window.google?.accounts?.oauth2) {
-            resolve();
-            return;
-          }
-          const existing = document.querySelector('script[data-gis-sdk]');
-          if (existing) {
-            existing.addEventListener('load', () => resolve());
-            existing.addEventListener('error', () => reject(new Error('No se pudo cargar Google SDK')));
-            return;
-          }
-          const s = document.createElement('script');
-          s.src = 'https://accounts.google.com/gsi/client';
-          s.async = true;
-          s.defer = true;
-          s.setAttribute('data-gis-sdk', '1');
-          s.onload = () => resolve();
-          s.onerror = () => reject(new Error('Sin conexión a Google Identity Services'));
-          document.head.appendChild(s);
-        });
-      }
-
-      async function connectAndSyncGoogleDrive() {
-        const clientId = state.driveClientId.trim();
-        if (!clientId) {
-          document.getElementById('modal-drive').classList.remove('hidden');
-          return;
-        }
-        try {
-          setDriveUiStatus('Conectando...', false);
-          await ensureGoogleIdentityScript();
-          const tokenClient = window.google.accounts.oauth2.initTokenClient({
-            client_id: clientId,
-            scope: 'https://www.googleapis.com/auth/drive.file',
-            callback: async (resp) => {
-              if (resp && resp.access_token) {
-                state.driveToken = resp.access_token;
-                await syncWithGoogleDrive();
-              } else {
-                setDriveUiStatus('Drive Local', false);
-              }
-            }
-          });
-          tokenClient.requestAccessToken({ prompt: state.driveToken ? '' : 'consent' });
-        } catch (err) {
-          setDriveUiStatus('Drive Local', false);
-          showToast('No se pudo conectar con Google Drive (modo local activo)', 'amber');
-        }
-      }
-
-      async function syncWithGoogleDrive() {
-        if (!state.driveToken) return;
-        try {
-          setDriveUiStatus('Sincronizando...', false);
-          const q = encodeURIComponent(`name='${DRIVE_FILENAME}' and trashed=false`);
-          const listRes = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,modifiedTime)`, {
-            headers: { Authorization: `Bearer ${state.driveToken}` }
-          });
-          const listData = await listRes.json();
-          const existingFile = listData.files && listData.files[0];
-
-          const localPayload = {
-            version: 2,
-            updatedAt: new Date().toISOString(),
-            spools: state.spools,
-            amsSlots: state.amsSlots
-          };
-
-          if (existingFile) {
-            state.driveFileId = existingFile.id;
-            await uploadToGoogleDrive(localPayload);
-          } else {
-            await uploadToGoogleDrive(localPayload);
-          }
-
-          setDriveUiStatus('Drive Sincronizado', true);
-          document.getElementById('drive-modal-status').textContent = 'Estado: Conectado y sincronizado con Google Drive.';
-          showToast('Sincronizado con Google Drive');
-        } catch (err) {
-          setDriveUiStatus('Error Drive', false);
-          showToast('Error al sincronizar con Google Drive', 'danger');
-        }
-      }
-
-      async function uploadToGoogleDrive(payloadObj) {
-        if (!state.driveToken) return;
-        const metadata = {
-          name: DRIVE_FILENAME,
-          mimeType: 'application/json'
-        };
-        const form = new FormData();
-        form.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
-        form.append('file', new Blob([JSON.stringify(payloadObj, null, 2)], { type: 'application/json' }));
-
-        const url = state.driveFileId
-          ? `https://www.googleapis.com/upload/drive/v3/files/${state.driveFileId}?uploadType=multipart`
-          : 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart';
-
-        const res = await fetch(url, {
-          method: state.driveFileId ? 'PATCH' : 'POST',
-          headers: { Authorization: `Bearer ${state.driveToken}` },
-          body: form
-        });
-        const data = await res.json();
-        if (data && data.id) state.driveFileId = data.id;
-      }
-
-      /* ======================================================================
          NAVEGACIÓN Y ENLACE DE EVENTOS
          ====================================================================== */
       function switchMainView(viewName) {
@@ -2965,6 +3217,7 @@
         renderMwPresets();
         renderAll();
         recalculateFilament();
+        restoreDriveSessionOnLoad();
 
         // Pestañas principales
         document.getElementById('tab-btn-vault').addEventListener('click', () => switchMainView('vault'));
@@ -3030,15 +3283,18 @@
           state.driveClientId = document.getElementById('drive-client-id').value.trim();
           localStorage.setItem(DRIVE_CLIENT_KEY, state.driveClientId);
           document.getElementById('modal-drive').classList.add('hidden');
-          if (state.driveClientId) connectAndSyncGoogleDrive();
-          else showToast('Client ID eliminado; modo local activo', 'amber');
+          if (state.driveClientId) requestDriveToken({ silent: false, pullRemoteFirst: false });
+          else {
+            clearDriveSession();
+            setDriveUiStatus('Drive Local', false);
+            showToast('Client ID eliminado; modo local activo', 'amber');
+          }
         });
         document.getElementById('btn-drive-disconnect').addEventListener('click', () => {
-          state.driveToken = null;
-          state.driveFileId = null;
+          clearDriveSession();
           setDriveUiStatus('Drive Local', false);
-          document.getElementById('drive-modal-status').textContent = 'Estado: Desconectado (almacenamiento local activo).';
-          showToast('Google Drive desconectado', 'amber');
+          document.getElementById('drive-modal-status').textContent = 'Estado: Sesión cerrada (almacenamiento local activo).';
+          showToast('Sesión de Google Drive cerrada', 'amber');
         });
 
         // MakerWorld eventos
