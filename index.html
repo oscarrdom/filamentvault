@@ -128,56 +128,55 @@
       box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
     }
 
-    /* Rollos circulares completos detrás más pequeños en disposición triangular */
-    .spool-circle-reserves {
-      position: relative;
-      width: 66px;
-      height: 92px;
-      margin-left: -26px;
-      z-index: 1;
-      flex-shrink: 0;
-    }
-
+    /* Rollos circulares completos detrás simétricos a ambos lados (hasta 4: 2 a cada lado) */
     .spool-circle-reserve {
       position: absolute;
-      width: 52px;
-      height: 52px;
+      width: 48px;
+      height: 48px;
       opacity: 0.92;
       filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.45));
       transition: transform 0.18s ease;
-    }
-
-    /* 1er rollo: vértice superior izquierdo del triángulo */
-    .spool-circle-reserve.res-pos-0 {
-      top: 4px;
-      left: 0;
-      z-index: 2;
-    }
-
-    /* 2º rollo: vértice inferior izquierdo del triángulo */
-    .spool-circle-reserve.res-pos-1 {
-      bottom: 4px;
-      left: 0;
-      z-index: 2;
-    }
-
-    /* 3er rollo: vértice derecho centrado formando el triángulo */
-    .spool-circle-reserve.res-pos-2 {
-      top: 20px;
-      left: 16px;
       z-index: 1;
     }
 
+    /* 1º: superior izquierda */
+    .spool-circle-reserve.res-pos-0 {
+      top: 22px;
+      left: calc(50% - 76px);
+    }
+
+    /* 2º: superior derecha */
+    .spool-circle-reserve.res-pos-1 {
+      top: 22px;
+      right: calc(50% - 76px);
+    }
+
+    /* 3º: inferior izquierda */
+    .spool-circle-reserve.res-pos-2 {
+      bottom: 18px;
+      left: calc(50% - 76px);
+    }
+
+    /* 4º: inferior derecha */
+    .spool-circle-reserve.res-pos-3 {
+      bottom: 18px;
+      right: calc(50% - 76px);
+    }
+
     .roll-slot:hover .spool-circle-reserve.res-pos-0 {
-      transform: translate(3px, -2px);
+      transform: translate(-3px, -2px);
     }
 
     .roll-slot:hover .spool-circle-reserve.res-pos-1 {
-      transform: translate(3px, 2px);
+      transform: translate(3px, -2px);
     }
 
     .roll-slot:hover .spool-circle-reserve.res-pos-2 {
-      transform: translateX(6px);
+      transform: translate(-3px, 2px);
+    }
+
+    .roll-slot:hover .spool-circle-reserve.res-pos-3 {
+      transform: translate(3px, 2px);
     }
 
     .roll-caption {
@@ -1129,6 +1128,43 @@
       }
       .shelf-grid {
         grid-template-columns: 1fr;
+      }
+      .rack-wrapper {
+        padding: 10px;
+      }
+      .rack-rolls-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+      }
+      .roll-slot {
+        padding: 10px 6px;
+      }
+      .roll-visual-stage {
+        height: 132px;
+      }
+      .spool-circle-main {
+        width: 98px;
+        height: 98px;
+      }
+      .spool-circle-reserve {
+        width: 40px;
+        height: 40px;
+      }
+      .spool-circle-reserve.res-pos-0 {
+        top: 22px;
+        left: calc(50% - 63px);
+      }
+      .spool-circle-reserve.res-pos-1 {
+        top: 22px;
+        right: calc(50% - 63px);
+      }
+      .spool-circle-reserve.res-pos-2 {
+        bottom: 18px;
+        left: calc(50% - 63px);
+      }
+      .spool-circle-reserve.res-pos-3 {
+        bottom: 18px;
+        right: calc(50% - 63px);
       }
       .form-grid-2 {
         grid-template-columns: 1fr;
@@ -2746,16 +2782,14 @@
               const slot = getSlotForSpool(sp.id);
               const fillPct = Math.min(100, Math.round(((sp.remainingWeight || 0) / (sp.initialWeight || 1000)) * 100));
               const sealed = sp.sealedSpools || 0;
-              const reserveCountToDraw = Math.min(sealed, 3);
-              const reservesHtml = reserveCountToDraw > 0 ? `
-                <div class="spool-circle-reserves" title="${sealed} bobina(s) sin empezar en almacén">
-                  ${Array.from({ length: reserveCountToDraw }, (_, i) => `
-                    <div class="spool-circle-reserve res-pos-${i}">
+              const reserveCountToDraw = Math.min(sealed, 4);
+              const reservesHtml = reserveCountToDraw > 0
+                ? Array.from({ length: reserveCountToDraw }, (_, i) => `
+                    <div class="spool-circle-reserve res-pos-${i}" title="${sealed} bobina(s) sin empezar en almacén">
                       ${buildCircularSpoolSvg(sp, 100, `res-${i}`, true)}
                     </div>
-                  `).join('')}
-                </div>
-              ` : '';
+                  `).join('')
+                : '';
 
               return `
                 <div class="roll-slot">
@@ -2767,11 +2801,11 @@
                   </div>
 
                   <div class="roll-visual-stage" data-edit-spool="${sp.id}" title="Pulsa para editar ${escapeHtml(sp.colorName)}">
+                    ${reservesHtml}
                     <div class="spool-circle-main">
                       ${buildCircularSpoolSvg(sp, fillPct, 'main', false)}
                       <span class="spool-circle-grams-tag">${formatGrams(sp.remainingWeight)}g</span>
                     </div>
-                    ${reservesHtml}
                   </div>
 
                   <div class="roll-caption">
