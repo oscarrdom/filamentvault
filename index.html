@@ -1956,6 +1956,55 @@
     </div>
   </div>
 
+  <!-- ========================================================================
+       MODAL 5: RESOLUCIÓN DE VERSIÓN LOCAL VS GOOGLE DRIVE (PROTECCIÓN DE DATOS)
+       ======================================================================== -->
+  <div id="modal-drive-conflict" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-conflict-title">
+    <div class="modal-dialog" style="max-width:520px;">
+      <div class="modal-header">
+        <h3 id="modal-conflict-title" class="modal-title">⚠️ Elegir versión de inventario</h3>
+        <button type="button" id="btn-close-conflict-modal" class="mini-btn" title="Posponer decisión">✕</button>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:14px;">
+        <p style="font-size:0.84rem; color:var(--text-secondary);">
+          Se han detectado diferencias entre tus datos locales del navegador y el respaldo en <strong>Google Drive</strong>. Elige qué versión deseas conservar para evitar cualquier pérdida de datos:
+        </p>
+
+        <div class="form-grid-2">
+          <!-- Opción Nube -->
+          <div class="warehouse-box" style="border-color:var(--primary-border);">
+            <div style="font-family:var(--font-mono); font-size:0.72rem; font-weight:800; color:var(--primary);">☁️ GOOGLE DRIVE (NUBE)</div>
+            <div id="conflict-remote-summary" style="font-size:0.88rem; font-weight:800; margin-top:2px;">0 bobinas</div>
+            <div id="conflict-remote-meta" style="font-size:0.72rem; color:var(--text-secondary); font-family:var(--font-mono);">Fecha: --</div>
+            <button type="button" id="btn-choose-remote" class="btn btn-primary" style="width:100%; margin-top:8px;">
+              Usar versión de Drive
+            </button>
+          </div>
+
+          <!-- Opción Local -->
+          <div class="warehouse-box">
+            <div style="font-family:var(--font-mono); font-size:0.72rem; font-weight:800; color:var(--amber);">💻 NAVEGADOR (LOCAL)</div>
+            <div id="conflict-local-summary" style="font-size:0.88rem; font-weight:800; margin-top:2px;">0 bobinas</div>
+            <div id="conflict-local-meta" style="font-size:0.72rem; color:var(--text-secondary); font-family:var(--font-mono);">Fecha: --</div>
+            <button type="button" id="btn-choose-local" class="btn btn-amber" style="width:100%; margin-top:8px;">
+              Subir versión local
+            </button>
+          </div>
+        </div>
+
+        <div class="warehouse-box" style="background:var(--bg-input);">
+          <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
+            <div>
+              <div style="font-size:0.8rem; font-weight:800;">🔀 Combinar ambas versiones</div>
+              <div style="font-size:0.73rem; color:var(--text-secondary);">Mantiene las bobinas de Drive y añade las nuevas locales sin borrar ninguna.</div>
+            </div>
+            <button type="button" id="btn-choose-merge" class="btn">Fusionar ambas</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Contenedor de notificaciones toast -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
@@ -2122,7 +2171,9 @@
         driveExpiresAt: 0,
         driveRefreshTimer: null,
         driveFileId: null,
-        driveClientId: ''
+        driveClientId: '',
+        driveConfirmedSynced: false,
+        pendingRemoteData: null
       };
 
       /* ======================================================================
@@ -2288,7 +2339,7 @@
           console.error('No se pudo guardar en localStorage:', err);
         }
         renderAll();
-        if (syncDrive && state.driveToken) {
+        if (syncDrive && state.driveToken && state.driveConfirmedSynced) {
           uploadToGoogleDrive(payload).catch(() => {});
         }
       }
@@ -2669,6 +2720,8 @@
         state.driveToken = null;
         state.driveExpiresAt = 0;
         state.driveFileId = null;
+        state.driveConfirmedSynced = false;
+        state.pendingRemoteData = null;
         if (state.driveRefreshTimer) {
           clearTimeout(state.driveRefreshTimer);
           state.driveRefreshTimer = null;
@@ -2734,7 +2787,7 @@
             callback: async (resp) => {
               if (resp && resp.access_token) {
                 persistDriveSession(resp.access_token, resp.expires_in);
-                await syncWithGoogleDrive({ pullRemoteFirst });
+                await syncWithGoogleDrive({ checkConflict: true, quiet: silent });
               } else if (silent) {
                 setDriveUiStatus('Reconectar Drive', false);
                 document.getElementById('drive-modal-status').textContent =
@@ -2771,11 +2824,11 @@
         }
         const marginMs = 2 * 60 * 1000;
         if (state.driveToken && state.driveExpiresAt > Date.now() + marginMs) {
-          await syncWithGoogleDrive({ pullRemoteFirst: false });
+          await syncWithGoogleDrive({ checkConflict: true, quiet: false });
           return;
         }
         const wasConnected = localStorage.getItem(DRIVE_CONNECTED_KEY) === 'true';
-        await requestDriveToken({ silent: wasConnected, pullRemoteFirst: false });
+        await requestDriveToken({ silent: wasConnected });
       }
 
       async function restoreDriveSessionOnLoad() {
@@ -2791,17 +2844,55 @@
           state.driveToken = savedToken;
           state.driveExpiresAt = savedExpires;
           scheduleSilentDriveRefresh();
-          setDriveUiStatus('Drive Sincronizado', true);
-          document.getElementById('drive-modal-status').textContent =
-            'Estado: Sesión restaurada automáticamente con Google Drive.';
-          await syncWithGoogleDrive({ pullRemoteFirst: true, quiet: true });
+          setDriveUiStatus('Verificando Drive...', false);
+          await syncWithGoogleDrive({ checkConflict: true, quiet: true });
         } else {
           // Intentar renovación silenciosa sin popup si la sesión de Google sigue abierta en el navegador
-          await requestDriveToken({ silent: true, pullRemoteFirst: true });
+          await requestDriveToken({ silent: true });
         }
       }
 
-      async function syncWithGoogleDrive({ pullRemoteFirst = false, quiet = false } = {}) {
+      function formatSyncTimestamp(isoStr) {
+        if (!isoStr) return 'Sin fecha registrada';
+        const d = new Date(isoStr);
+        if (Number.isNaN(d.getTime())) return 'Sin fecha registrada';
+        return d.toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' });
+      }
+
+      function areInventoriesEquivalent(localSpools, localAms, remoteNorm) {
+        const a = JSON.stringify({ spools: localSpools, amsSlots: localAms });
+        const b = JSON.stringify({ spools: remoteNorm.spools, amsSlots: remoteNorm.amsSlots });
+        return a === b;
+      }
+
+      function isDefaultSeedOnly(spools) {
+        if (spools.length !== DEFAULT_DATA.spools.length) return false;
+        const seedIds = new Set(DEFAULT_DATA.spools.map(s => s.id));
+        return spools.every(s => seedIds.has(s.id));
+      }
+
+      function openDriveConflictModal(remoteJson, remoteNorm, localRaw) {
+        state.pendingRemoteData = { raw: remoteJson, norm: remoteNorm };
+        const remoteSealed = remoteNorm.spools.reduce((sum, s) => sum + (s.sealedSpools || 0), 0);
+        const localSealed = state.spools.reduce((sum, s) => sum + (s.sealedSpools || 0), 0);
+        const remoteKg = (remoteNorm.spools.reduce((sum, s) => sum + getTotalStockGrams(s), 0) / 1000).toFixed(2).replace('.', ',');
+        const localKg = (state.spools.reduce((sum, s) => sum + getTotalStockGrams(s), 0) / 1000).toFixed(2).replace('.', ',');
+
+        document.getElementById('conflict-remote-summary').textContent =
+          `${remoteNorm.spools.length} bobinas (+${remoteSealed} almacén · ${remoteKg} kg)`;
+        document.getElementById('conflict-remote-meta').textContent =
+          `Guardado: ${formatSyncTimestamp(remoteJson?.updatedAt || remoteJson?.exportedAt)}`;
+
+        document.getElementById('conflict-local-summary').textContent =
+          `${state.spools.length} bobinas (+${localSealed} almacén · ${localKg} kg)`;
+        document.getElementById('conflict-local-meta').textContent =
+          `Guardado: ${formatSyncTimestamp(localRaw?.updatedAt)}`;
+
+        setDriveUiStatus('Elegir versión Drive', false);
+        document.getElementById('modal-drive-conflict').classList.remove('hidden');
+      }
+
+      async function syncWithGoogleDrive({ checkConflict = true, quiet = false } = {}) {
         if (!state.driveToken) return;
         try {
           setDriveUiStatus('Sincronizando...', false);
@@ -2813,6 +2904,7 @@
           if (listRes.status === 401) {
             state.driveToken = null;
             state.driveExpiresAt = 0;
+            state.driveConfirmedSynced = false;
             localStorage.removeItem(DRIVE_TOKEN_KEY);
             localStorage.removeItem(DRIVE_EXPIRES_KEY);
             setDriveUiStatus('Reconectar Drive', false);
@@ -2826,44 +2918,57 @@
             state.driveFileId = existingFile.id;
             localStorage.setItem(DRIVE_FILE_ID_KEY, existingFile.id);
 
-            if (pullRemoteFirst) {
-              const dlRes = await fetch(`https://www.googleapis.com/drive/v3/files/${existingFile.id}?alt=media`, {
-                headers: { Authorization: `Bearer ${state.driveToken}` }
-              });
-              if (dlRes.ok) {
-                const remoteJson = await dlRes.json();
-                const localRaw = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-                const remoteTime = Date.parse(remoteJson?.updatedAt || '') || 0;
-                const localTime = Date.parse(localRaw?.updatedAt || '') || 0;
+            const dlRes = await fetch(`https://www.googleapis.com/drive/v3/files/${existingFile.id}?alt=media`, {
+              headers: { Authorization: `Bearer ${state.driveToken}` }
+            });
 
-                if (remoteTime >= localTime && Array.isArray(remoteJson?.spools)) {
-                  const norm = normalizeDataset(remoteJson);
-                  state.spools = norm.spools;
-                  state.amsSlots = norm.amsSlots;
-                  localStorage.setItem(STORAGE_KEY, JSON.stringify({
-                    version: 2,
-                    updatedAt: remoteJson.updatedAt || new Date().toISOString(),
-                    spools: state.spools,
-                    amsSlots: state.amsSlots
-                  }));
-                  renderAll();
-                } else {
-                  await uploadToGoogleDrive({
-                    version: 2,
-                    updatedAt: localRaw.updatedAt || new Date().toISOString(),
-                    spools: state.spools,
-                    amsSlots: state.amsSlots
-                  });
-                }
+            if (dlRes.ok) {
+              const remoteJson = await dlRes.json();
+              const localRaw = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+              const remoteNorm = normalizeDataset(remoteJson);
+
+              // Si ambos inventarios son idénticos, marcar sincronizado sin molestar
+              if (areInventoriesEquivalent(state.spools, state.amsSlots, remoteNorm)) {
+                state.driveConfirmedSynced = true;
+                setDriveUiStatus('Drive Sincronizado', true);
+                document.getElementById('drive-modal-status').textContent =
+                  'Estado: Conectado y sincronizado automáticamente con Google Drive.';
+                if (!quiet) showToast('Inventario ya sincronizado con Google Drive');
+                return;
               }
-            } else {
-              await uploadToGoogleDrive({
-                version: 2,
-                updatedAt: new Date().toISOString(),
-                spools: state.spools,
-                amsSlots: state.amsSlots
-              });
+
+              // Si en local solo están las 3 bobinas de ejemplo iniciales y Drive tiene datos reales, restaurar Drive directamente
+              if (isDefaultSeedOnly(state.spools) && !isDefaultSeedOnly(remoteNorm.spools) && remoteNorm.spools.length > 0) {
+                state.spools = remoteNorm.spools;
+                state.amsSlots = remoteNorm.amsSlots;
+                state.driveConfirmedSynced = true;
+                localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                  version: 2,
+                  updatedAt: remoteJson.updatedAt || new Date().toISOString(),
+                  spools: state.spools,
+                  amsSlots: state.amsSlots
+                }));
+                renderAll();
+                setDriveUiStatus('Drive Sincronizado', true);
+                showToast(`Restauradas ${state.spools.length} bobinas desde Google Drive`);
+                return;
+              }
+
+              // Si hay diferencias reales, NUNCA sobrescribir automáticamente: pedir elección al usuario
+              if (checkConflict) {
+                state.driveConfirmedSynced = false;
+                openDriveConflictModal(remoteJson, remoteNorm, localRaw);
+                return;
+              }
             }
+
+            await uploadToGoogleDrive({
+              version: 2,
+              updatedAt: new Date().toISOString(),
+              spools: state.spools,
+              amsSlots: state.amsSlots
+            });
+            state.driveConfirmedSynced = true;
           } else {
             await uploadToGoogleDrive({
               version: 2,
@@ -2871,6 +2976,7 @@
               spools: state.spools,
               amsSlots: state.amsSlots
             });
+            state.driveConfirmedSynced = true;
           }
 
           setDriveUiStatus('Drive Sincronizado', true);
@@ -3451,6 +3557,73 @@
           setDriveUiStatus('Drive Local', false);
           document.getElementById('drive-modal-status').textContent = 'Estado: Sesión cerrada (almacenamiento local activo).';
           showToast('Sesión de Google Drive cerrada', 'amber');
+        });
+
+        // Modal resolución de conflicto Local vs Google Drive
+        document.getElementById('btn-close-conflict-modal').addEventListener('click', () => {
+          document.getElementById('modal-drive-conflict').classList.add('hidden');
+          showToast('Sincronización en pausa hasta que elijas versión', 'amber');
+        });
+
+        document.getElementById('btn-choose-remote').addEventListener('click', () => {
+          if (!state.pendingRemoteData) return;
+          const { raw, norm } = state.pendingRemoteData;
+          state.spools = norm.spools;
+          state.amsSlots = norm.amsSlots;
+          state.driveConfirmedSynced = true;
+          state.pendingRemoteData = null;
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            version: 2,
+            updatedAt: raw?.updatedAt || new Date().toISOString(),
+            spools: state.spools,
+            amsSlots: state.amsSlots
+          }));
+          renderAll();
+          document.getElementById('modal-drive-conflict').classList.add('hidden');
+          setDriveUiStatus('Drive Sincronizado', true);
+          document.getElementById('drive-modal-status').textContent =
+            'Estado: Versión de Google Drive cargada y sincronizada.';
+          showToast(`Cargadas ${state.spools.length} bobinas desde Google Drive`);
+        });
+
+        document.getElementById('btn-choose-local').addEventListener('click', async () => {
+          state.pendingRemoteData = null;
+          state.driveConfirmedSynced = true;
+          document.getElementById('modal-drive-conflict').classList.add('hidden');
+          const payload = {
+            version: 2,
+            updatedAt: new Date().toISOString(),
+            spools: state.spools,
+            amsSlots: state.amsSlots
+          };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+          await uploadToGoogleDrive(payload);
+          setDriveUiStatus('Drive Sincronizado', true);
+          document.getElementById('drive-modal-status').textContent =
+            'Estado: Versión local subida y sincronizada con Google Drive.';
+          showToast('Versión local guardada en Google Drive');
+        });
+
+        document.getElementById('btn-choose-merge').addEventListener('click', async () => {
+          if (!state.pendingRemoteData) return;
+          const { norm } = state.pendingRemoteData;
+          const mergedMap = new Map();
+          norm.spools.forEach(sp => mergedMap.set(sp.id, sp));
+          state.spools.forEach(sp => {
+            if (!mergedMap.has(sp.id)) mergedMap.set(sp.id, sp);
+          });
+          state.spools = Array.from(mergedMap.values());
+          ['A1', 'A2', 'A3', 'A4'].forEach(slot => {
+            if (!state.amsSlots[slot] && norm.amsSlots[slot]) {
+              state.amsSlots[slot] = norm.amsSlots[slot];
+            }
+          });
+          state.pendingRemoteData = null;
+          state.driveConfirmedSynced = true;
+          document.getElementById('modal-drive-conflict').classList.add('hidden');
+          saveState(true);
+          setDriveUiStatus('Drive Sincronizado', true);
+          showToast(`Versiones fusionadas (${state.spools.length} bobinas en total)`);
         });
 
         // MakerWorld eventos
