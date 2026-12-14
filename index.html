@@ -1188,6 +1188,7 @@
         <button type="button" id="btn-export-json" class="btn btn-sm" title="Exportar respaldo JSON">⬇ Exportar</button>
         <button type="button" id="btn-import-json" class="btn btn-sm" title="Importar respaldo JSON">⬆ Importar</button>
         <input type="file" id="input-import-file" accept=".json,application/json" class="hidden" />
+        <button type="button" id="btn-open-swatch-export" class="btn btn-sm" title="Exportar imagen muestrario de colores">🎨 Muestrario</button>
         <button type="button" id="btn-toggle-theme" class="btn btn-icon btn-sm" title="Cambiar tema claro/oscuro">☀</button>
         <button type="button" id="btn-add-spool" class="btn btn-primary btn-sm">+ Añadir Bobina</button>
       </div>
@@ -1506,6 +1507,23 @@
           </div>
         </div>
 
+        <!-- Buscador inteligente de color oficial por marca, nombre o código SKU -->
+        <div class="bambu-catalog-box" style="margin-bottom:0; padding:10px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px;">
+            <label class="field-label" for="spool-lookup-query" style="margin:0;">
+              🔍 Buscar color oficial (SpoolmanDB + FilamentColors + SKU)
+            </label>
+            <a id="link-3dfp-search" href="https://3dfilamentprofiles.com/filaments" target="_blank" rel="noopener noreferrer" style="font-size:0.72rem; color:var(--accent); text-decoration:none; font-weight:700;">
+              Abrir en 3DFilamentProfiles ↗
+            </a>
+          </div>
+          <div style="display:flex; gap:6px;">
+            <input type="search" id="spool-lookup-query" class="input" style="flex:1; padding:6px 10px; font-size:0.8rem;" placeholder="Ej. ELEGOO Matte, Overture, Deeplee, 11803, Caramel..." />
+            <button type="button" id="btn-spool-lookup" class="btn btn-primary btn-sm">Buscar #HEX</button>
+          </div>
+          <div id="spool-lookup-results" style="display:flex; flex-direction:column; gap:5px; max-height:165px; overflow-y:auto; margin-top:8px;"></div>
+        </div>
+
         <div class="form-grid-2">
           <div class="field-group">
             <label class="field-label" for="spool-color-name">Nombre del color / SKU</label>
@@ -1637,6 +1655,58 @@
     </div>
   </div>
 
+  <!-- ========================================================================
+       MODAL EXPORTAR MUESTRARIO DE COLORES (IMAGEN PNG)
+       ======================================================================== -->
+  <div id="modal-swatch-export" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card" style="max-width: 720px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <div>
+          <h3 style="font-size:1.1rem; font-weight:800;">🎨 Exportar Muestrario de Colores</h3>
+          <p style="font-size:0.78rem; color:var(--text-secondary);">Genera una imagen lista para compartir con los colores disponibles en este momento.</p>
+        </div>
+        <button type="button" id="btn-close-swatch-modal" class="btn btn-icon btn-sm">✕</button>
+      </div>
+
+      <div class="form-grid-2" style="margin-bottom:12px;">
+        <div class="field-group">
+          <label class="field-label" for="swatch-title-input">Título del muestrario / Marca</label>
+          <input type="text" id="swatch-title-input" class="input" value="Muestrario de Filamentos Disponibles" placeholder="Ej. Colores disponibles · Mi Taller 3D" />
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="swatch-scope-select">Bobinas a incluir</label>
+          <select id="swatch-scope-select" class="select">
+            <option value="available">Todos los disponibles (> 20g o en almacén)</option>
+            <option value="ams">Solo cargados actualmente en el AMS</option>
+            <option value="PLA">Solo material PLA</option>
+            <option value="PETG">Solo material PETG</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="display:flex; flex-wrap:wrap; gap:14px; align-items:center; margin-bottom:14px; font-size:0.8rem;">
+        <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;">
+          <input type="checkbox" id="swatch-show-brand" checked /> Mostrar marca de filamento
+        </label>
+        <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;">
+          <input type="checkbox" id="swatch-show-grams" /> Mostrar gramos disponibles
+        </label>
+        <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;">
+          <input type="checkbox" id="swatch-light-bg" checked /> Fondo claro limpio (ideal para WhatsApp)
+        </label>
+      </div>
+
+      <div style="background:var(--bg-input); border:1px solid var(--border-strong); border-radius:12px; padding:10px; max-height:380px; overflow:auto; text-align:center; margin-bottom:14px;">
+        <canvas id="swatch-preview-canvas" style="max-width:100%; height:auto; border-radius:8px; box-shadow:0 6px 20px rgba(0,0,0,0.35);"></canvas>
+      </div>
+
+      <div style="display:flex; justify-content:flex-end; gap:8px;">
+        <button type="button" id="btn-cancel-swatch" class="btn">Cerrar</button>
+        <button type="button" id="btn-download-swatch-png" class="btn btn-primary">⬇ Descargar Imagen PNG</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast-box" class="toast hidden" role="status"></div>
 
   <!-- ========================================================================
@@ -1730,6 +1800,56 @@
         { code: '13108', name: 'White Oak / Roble Blanco', series: 'Wood', hex: '#D6CCA3', finish: 'Wood' }
       ];
 
+      // Catálogo extendido de marcas habituales para búsqueda instantánea offline/online
+      const EXTRA_BRAND_CATALOG = [
+        { brand: 'Smartfil', material: 'PLA', code: 'SM-01', name: 'True Black', finish: 'Basic', hex: '#141414' },
+        { brand: 'Smartfil', material: 'PLA', code: 'SM-02', name: 'Ivory White', finish: 'Basic', hex: '#F4F1EA' },
+        { brand: 'Smartfil', material: 'PLA', code: 'SM-09', name: 'Ruby Red', finish: 'Basic', hex: '#B91C1C' },
+        { brand: 'Smartfil', material: 'PLA', code: 'SM-14', name: 'Cobalt Blue', finish: 'Basic', hex: '#1D4ED8' },
+        { brand: 'Smartfil', material: 'PLA', code: 'SM-22', name: 'Orchid Purple', finish: 'Basic', hex: '#7E22CE' },
+        { brand: 'Smartfil', material: 'PETG', code: 'SM-P1', name: 'Crystal Clear', finish: 'Translucent', hex: '#E2E8F0' },
+        { brand: 'Prusament', material: 'PLA', code: 'PR-GB', name: 'Prusa Galaxy Black', finish: 'Basic', hex: '#232528' },
+        { brand: 'Prusament', material: 'PETG', code: 'PR-OR', name: 'Prusa Orange', finish: 'Basic', hex: '#FA6831' },
+        { brand: 'Prusament', material: 'PLA', code: 'PR-MY', name: 'Mystic Green', finish: 'Silk', hex: '#2D4F3E' },
+        { brand: 'eSUN', material: 'PLA', code: 'ES-CW', name: 'PLA+ Cold White', finish: 'Basic', hex: '#F8FAFC' },
+        { brand: 'eSUN', material: 'PLA', code: 'ES-FR', name: 'PLA+ Fire Engine Red', finish: 'Basic', hex: '#CE2029' },
+        { brand: 'eSUN', material: 'PLA', code: 'ES-PB', name: 'PLA+ Peak Green', finish: 'Basic', hex: '#16A34A' },
+        { brand: 'SUNLU', material: 'PLA', code: 'SL-BL', name: 'PLA+ Black', finish: 'Basic', hex: '#111827' },
+        { brand: 'SUNLU', material: 'PLA', code: 'SL-SG', name: 'Silk Gold', finish: 'Silk', hex: '#D4AF37' },
+        { brand: 'Polymaker', material: 'PLA', code: 'PM-CB', name: 'PolyTerra Charcoal Black', finish: 'Matte', hex: '#262626' },
+        { brand: 'Polymaker', material: 'PLA', code: 'PM-CW', name: 'PolyTerra Cotton White', finish: 'Matte', hex: '#F3F2EE' },
+        { brand: 'Polymaker', material: 'PLA', code: 'PM-MT', name: 'PolyTerra Mint', finish: 'Matte', hex: '#86EFAC' },
+        { brand: 'Polymaker', material: 'PLA', code: 'PM-TC', name: 'PolyTerra Terracotta', finish: 'Matte', hex: '#C2593F' },
+        // ELEGOO
+        { brand: 'ELEGOO', material: 'PLA', code: 'EL-BK', name: 'Rapid PLA+ Black / Negro', finish: 'Basic', hex: '#141414' },
+        { brand: 'ELEGOO', material: 'PLA', code: 'EL-WH', name: 'Rapid PLA+ White / Blanco', finish: 'Basic', hex: '#F8FAFC' },
+        { brand: 'ELEGOO', material: 'PLA', code: 'EL-RD', name: 'Rapid PLA+ Red / Rojo', finish: 'Basic', hex: '#C81E1E' },
+        { brand: 'ELEGOO', material: 'PLA', code: 'EL-BL', name: 'Rapid PLA+ Blue / Azul', finish: 'Basic', hex: '#1D4ED8' },
+        { brand: 'ELEGOO', material: 'PLA', code: 'EL-OR', name: 'Rapid PLA+ Orange / Naranja', finish: 'Basic', hex: '#F97316' },
+        { brand: 'ELEGOO', material: 'PLA', code: 'EL-GR', name: 'PLA Matte Navy Blue / Azul Marino', finish: 'Matte', hex: '#1E3A5F' },
+        { brand: 'ELEGOO', material: 'PLA', code: 'EL-SG', name: 'PLA Silk Gold / Oro Seda', finish: 'Silk', hex: '#D4AF37' },
+        { brand: 'ELEGOO', material: 'PETG', code: 'EL-PBK', name: 'Rapid PETG Black / Negro', finish: 'Basic', hex: '#18181B' },
+        { brand: 'ELEGOO', material: 'PETG', code: 'EL-PWH', name: 'Rapid PETG White / Blanco', finish: 'Basic', hex: '#F1F5F9' },
+        // Deeplee
+        { brand: 'Deeplee', material: 'PLA', code: 'DP-BK', name: 'PLA+ Black / Negro', finish: 'Basic', hex: '#121212' },
+        { brand: 'Deeplee', material: 'PLA', code: 'DP-WH', name: 'PLA+ White / Blanco', finish: 'Basic', hex: '#FAFAFA' },
+        { brand: 'Deeplee', material: 'PLA', code: 'DP-GY', name: 'PLA+ Gray / Gris', finish: 'Basic', hex: '#71717A' },
+        { brand: 'Deeplee', material: 'PLA', code: 'DP-MB', name: 'PLA Matte Black / Negro Mate', finish: 'Matte', hex: '#222222' },
+        { brand: 'Deeplee', material: 'PLA', code: 'DP-MW', name: 'PLA Matte White / Blanco Mate', finish: 'Matte', hex: '#F4F4F0' },
+        { brand: 'Deeplee', material: 'PETG', code: 'DP-PBK', name: 'PETG Black / Negro', finish: 'Basic', hex: '#161618' },
+        { brand: 'Deeplee', material: 'PETG', code: 'DP-PWH', name: 'PETG White / Blanco', finish: 'Basic', hex: '#F3F4F6' },
+        // Overture
+        { brand: 'Overture', material: 'PLA', code: 'OV-MBK', name: 'Matte PLA Black / Negro Mate', finish: 'Matte', hex: '#232323' },
+        { brand: 'Overture', material: 'PLA', code: 'OV-MWH', name: 'Matte PLA White / Blanco Mate', finish: 'Matte', hex: '#F5F5F2' },
+        { brand: 'Overture', material: 'PLA', code: 'OV-MLG', name: 'Matte PLA Light Gray / Gris Claro', finish: 'Matte', hex: '#C4C7C9' },
+        { brand: 'Overture', material: 'PLA', code: 'OV-MBL', name: 'Matte PLA Blue / Azul Mate', finish: 'Matte', hex: '#3B6E8C' },
+        { brand: 'Overture', material: 'PLA', code: 'OV-MRD', name: 'Matte PLA Brick Red / Rojo Ladrillo', finish: 'Matte', hex: '#A43B2E' },
+        { brand: 'Overture', material: 'PLA', code: 'OV-RK', name: 'Rock PLA White Marble / Mármol', finish: 'Marble', hex: '#EFECE6' },
+        { brand: 'Overture', material: 'PETG', code: 'OV-PBK', name: 'PETG Black / Negro', finish: 'Basic', hex: '#151515' },
+        { brand: 'Overture', material: 'PETG', code: 'OV-PWH', name: 'PETG White / Blanco', finish: 'Basic', hex: '#F8FAFC' },
+        { brand: 'Overture', material: 'TPU', code: 'OV-TPU', name: 'High Speed TPU Black / Negro', finish: 'Basic', hex: '#1E1E1E' }
+      ];
+
       const DENSITIES = { PLA: 1.24, PETG: 1.27, ABS: 1.05, TPU: 1.21 };
       const SPOOL_PRESETS = {
         bambu: { dInner: 82, width: 59, dMax: 192 },
@@ -1740,6 +1860,208 @@
 
       const STORAGE_KEY = 'filamentvault_state_v2';
       const DRIVE_META_KEY = 'filamentvault_drive_meta_v2';
+
+      /* ======================================================================
+         BUSCADOR DE COLORES OFICIALES (SPOOLMANDB + FILAMENTCOLORS + SKU)
+         ====================================================================== */
+      let spoolmanDbCache = null;
+
+      async function getSpoolmanDatabase() {
+        if (Array.isArray(spoolmanDbCache)) return spoolmanDbCache;
+        try {
+          const resp = await fetch('https://donkie.github.io/SpoolmanDB/filaments.json');
+          if (!resp.ok) throw new Error('Error descargando SpoolmanDB');
+          const rawList = await resp.json();
+          const seen = new Set();
+          const normalized = [];
+
+          (Array.isArray(rawList) ? rawList : []).forEach(item => {
+            const brand = (item.manufacturer || '').trim();
+            const colorName = (item.color_name || item.name || '').trim();
+            const hexRaw = Array.isArray(item.color_hexes) ? item.color_hexes[0] : item.color_hex;
+            if (!brand || !colorName || !hexRaw) return;
+
+            const hex = normalizeHex(hexRaw);
+            const matRaw = String(item.material || 'PLA').toUpperCase();
+            const material = ['PLA', 'PETG', 'ABS', 'ASA', 'TPU', 'PA-CF'].includes(matRaw) ? matRaw : 'PLA';
+            const lowerCombo = `${item.name || ''} ${item.finish || ''} ${item.pattern || ''}`.toLowerCase();
+            const finish = lowerCombo.includes('marble') ? 'Marble'
+              : lowerCombo.includes('wood') ? 'Wood'
+              : lowerCombo.includes('matte') ? 'Matte'
+              : lowerCombo.includes('silk') || lowerCombo.includes('glossy') ? 'Silk'
+              : item.translucent ? 'Translucent'
+              : 'Basic';
+
+            const dedupeKey = `${brand.toLowerCase()}|${material}|${colorName.toLowerCase()}|${hex}`;
+            if (seen.has(dedupeKey)) return;
+            seen.add(dedupeKey);
+
+            normalized.push({
+              source: 'SpoolmanDB',
+              brand,
+              material,
+              code: '',
+              name: colorName,
+              finish,
+              hex,
+              searchBlob: `${brand} ${material} ${colorName} ${item.name || ''} ${finish}`.toLowerCase()
+            });
+          });
+
+          spoolmanDbCache = normalized;
+          return spoolmanDbCache;
+        } catch {
+          return [];
+        }
+      }
+
+      async function searchFilamentHexCatalog() {
+        const queryRaw = (document.getElementById('spool-lookup-query')?.value || '').trim();
+        const brandField = (document.getElementById('spool-brand')?.value || '').trim();
+        const resultsBox = document.getElementById('spool-lookup-results');
+        const extLink = document.getElementById('link-3dfp-search');
+        if (!resultsBox) return;
+
+        const effectiveQuery = queryRaw || brandField;
+        if (extLink) {
+          extLink.href = effectiveQuery
+            ? `https://3dfilamentprofiles.com/filaments?search=${encodeURIComponent(effectiveQuery)}`
+            : 'https://3dfilamentprofiles.com/filaments';
+        }
+
+        const tokens = effectiveQuery.toLowerCase().split(/\s+/).filter(Boolean);
+        if (tokens.length === 0) {
+          resultsBox.innerHTML = '<span style="font-size:0.75rem; color:var(--text-secondary);">Escribe marca, color o código (ej. 11803, ELEGOO Matte, Overture, Deeplee).</span>';
+          return;
+        }
+
+        const matchesAllTokens = (text) => tokens.every(t => text.includes(t));
+
+        // 1. Coincidencias inmediatas en catálogo SKU verificado
+        const localMatches = [];
+        BAMBU_CATALOG.forEach(item => {
+          const hay = `bambu lab pla ${item.code} ${item.name} ${item.series}`.toLowerCase();
+          if (matchesAllTokens(hay)) {
+            localMatches.push({
+              source: 'Bambu SKU',
+              brand: 'Bambu Lab',
+              material: 'PLA',
+              code: item.code,
+              name: `${item.code} ${item.name.split('/')[0].trim()}`,
+              finish: item.finish,
+              hex: item.hex
+            });
+          }
+        });
+
+        EXTRA_BRAND_CATALOG.forEach(item => {
+          const hay = `${item.brand} ${item.code} ${item.name} ${item.material} ${item.finish}`.toLowerCase();
+          if (matchesAllTokens(hay)) {
+            localMatches.push({
+              source: 'Catálogo',
+              brand: item.brand,
+              material: item.material,
+              code: item.code,
+              name: item.name,
+              finish: item.finish,
+              hex: item.hex
+            });
+          }
+        });
+
+        let currentItems = [...localMatches];
+
+        const renderLookupList = (items, loadingStatus = '') => {
+          if (items.length === 0 && !loadingStatus) {
+            resultsBox.innerHTML = `<span style="font-size:0.75rem; color:var(--text-secondary);">Sin resultados para "${escapeHtml(effectiveQuery)}". Prueba en inglés o pulsa "Abrir en 3DFilamentProfiles ↗".</span>`;
+            return;
+          }
+          resultsBox.innerHTML = items.slice(0, 25).map((m, idx) => `
+            <button type="button" class="bambu-item-btn" data-lookup-idx="${idx}" style="justify-content:space-between; width:100%;">
+              <span style="display:flex; align-items:center; gap:8px; min-width:0;">
+                <span class="color-dot-lg ${getTextureClass(m.finish)}" style="background-color:${m.hex};"></span>
+                <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+                  <strong>${escapeHtml(m.brand)}</strong> · ${escapeHtml(m.name)} <span style="color:var(--text-secondary);">(${escapeHtml(m.material)} · ${escapeHtml(m.finish)})</span>
+                </span>
+              </span>
+              <span class="mono" style="font-size:0.72rem; color:var(--accent); flex-shrink:0;">${escapeHtml(m.hex)}</span>
+            </button>
+          `).join('') + (loadingStatus ? `<span style="font-size:0.72rem; color:var(--text-secondary); padding:2px 4px;">${escapeHtml(loadingStatus)}</span>` : '');
+
+          resultsBox.querySelectorAll('[data-lookup-idx]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const chosen = items[Number(btn.dataset.lookupIdx)];
+              if (!chosen) return;
+              document.getElementById('spool-brand').value = chosen.brand;
+              document.getElementById('spool-color-name').value = chosen.name;
+              const matSel = document.getElementById('spool-material');
+              if ([...matSel.options].some(o => o.value === chosen.material)) {
+                matSel.value = chosen.material;
+              }
+              const finSel = document.getElementById('spool-finish');
+              if ([...finSel.options].some(o => o.value === chosen.finish)) {
+                finSel.value = chosen.finish;
+              }
+              document.getElementById('spool-color-picker').value = normalizeHex(chosen.hex);
+              document.getElementById('spool-color-hex').value = normalizeHex(chosen.hex);
+              showToast(`Color aplicado: ${chosen.brand} · ${chosen.name} (${chosen.hex})`);
+            });
+          });
+        };
+
+        renderLookupList(currentItems, 'Consultando miles de filamentos en SpoolmanDB y FilamentColors.xyz...');
+
+        // 2. Consultar SpoolmanDB (base de datos comunitaria de >4.000 filamentos) y FilamentColors.xyz (?q=) en paralelo
+        const mergeUnique = (base, incoming) => {
+          const seen = new Set(base.map(m => `${m.brand.toLowerCase()}|${m.name.toLowerCase()}|${m.hex}`));
+          const merged = [...base];
+          incoming.forEach(item => {
+            const key = `${item.brand.toLowerCase()}|${item.name.toLowerCase()}|${item.hex}`;
+            if (!seen.has(key)) {
+              seen.add(key);
+              merged.push(item);
+            }
+          });
+          return merged;
+        };
+
+        const [spoolmanList, fcList] = await Promise.all([
+          getSpoolmanDatabase().then(db => db.filter(entry => matchesAllTokens(entry.searchBlob))),
+          (async () => {
+            try {
+              const resp = await fetch(`https://filamentcolors.xyz/api/swatch/?q=${encodeURIComponent(effectiveQuery)}&page_size=15`);
+              if (!resp.ok) return [];
+              const data = await resp.json();
+              return (Array.isArray(data.results) ? data.results : []).map(sw => {
+                const mfrName = sw.manufacturer?.name || brandField || 'Genérico';
+                const typeName = (sw.filament_type?.parent_type?.name || sw.filament_type?.name || 'PLA').toUpperCase();
+                const cleanMat = ['PLA', 'PETG', 'ABS', 'ASA', 'TPU', 'PA-CF'].includes(typeName) ? typeName : 'PLA';
+                const rawType = (sw.filament_type?.name || '').toLowerCase();
+                const finish = rawType.includes('matte') ? 'Matte'
+                  : rawType.includes('silk') ? 'Silk'
+                  : rawType.includes('marble') ? 'Marble'
+                  : rawType.includes('wood') ? 'Wood'
+                  : 'Basic';
+                return {
+                  source: 'FilamentColors.xyz',
+                  brand: mfrName,
+                  material: cleanMat,
+                  code: '',
+                  name: sw.color_name || 'Sin nombre',
+                  finish,
+                  hex: normalizeHex(sw.hex_color)
+                };
+              });
+            } catch {
+              return [];
+            }
+          })()
+        ]);
+
+        currentItems = mergeUnique(currentItems, spoolmanList);
+        currentItems = mergeUnique(currentItems, fcList);
+        renderLookupList(currentItems, '');
+      }
 
       /* ======================================================================
          ESTADO GLOBAL DE LA APLICACIÓN
@@ -1761,7 +2083,7 @@
         mwMode: 'ams',
         mwColors: [],
         calcLinkedSpoolId: '',
-        calcEstimatedGrams: 445,
+        calcEstimatedGrams: 0,
         drive: {
           clientId: '',
           accessToken: '',
@@ -2622,6 +2944,10 @@
         document.getElementById('spool-initial').value = sp ? sp.initialWeight : 1000;
         document.getElementById('spool-sealed').value = sp ? (sp.sealedSpools || 0) : 0;
         document.getElementById('spool-ams-slot').value = sp ? getSlotForSpool(sp.id) : '';
+        const lookupInput = document.getElementById('spool-lookup-query');
+        const lookupResults = document.getElementById('spool-lookup-results');
+        if (lookupInput) lookupInput.value = '';
+        if (lookupResults) lookupResults.innerHTML = '';
 
         modal.classList.remove('hidden');
       }
@@ -3031,6 +3357,13 @@
         document.getElementById('btn-add-spool').addEventListener('click', () => openSpoolModal(null));
         document.getElementById('btn-close-spool-modal').addEventListener('click', () => document.getElementById('modal-spool').classList.add('hidden'));
         document.getElementById('btn-cancel-spool').addEventListener('click', () => document.getElementById('modal-spool').classList.add('hidden'));
+        document.getElementById('btn-spool-lookup').addEventListener('click', searchFilamentHexCatalog);
+        document.getElementById('spool-lookup-query').addEventListener('keydown', e => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            searchFilamentHexCatalog();
+          }
+        });
 
         document.getElementById('spool-color-picker').addEventListener('input', e => {
           document.getElementById('spool-color-hex').value = e.target.value.toUpperCase();
@@ -3248,6 +3581,233 @@
 
         document.getElementById('btn-close-ams-modal').addEventListener('click', () => {
           document.getElementById('modal-ams-pick').classList.add('hidden');
+        });
+
+        /* ====================================================================
+           GENERADOR DE MUESTRARIO DE COLORES EN IMAGEN (CANVAS -> PNG)
+           ==================================================================== */
+        function roundRectPath(ctx, x, y, w, h, r) {
+          const radius = Math.min(r, w / 2, h / 2);
+          ctx.beginPath();
+          ctx.moveTo(x + radius, y);
+          ctx.arcTo(x + w, y, x + w, y + h, radius);
+          ctx.arcTo(x + w, y + h, x, y + h, radius);
+          ctx.arcTo(x, y + h, x, y, radius);
+          ctx.arcTo(x, y, x + w, y, radius);
+          ctx.closePath();
+        }
+
+        function drawSwatchCardTexture(ctx, x, y, w, h, finish, baseHex) {
+          const f = String(finish || '').toLowerCase();
+          if (f.includes('marble') || f.includes('mármol')) {
+            ctx.save();
+            ctx.fillStyle = 'rgba(30, 41, 59, 0.34)';
+            for (let i = 0; i < 28; i++) {
+              const px = x + ((i * 53) % Math.max(1, Math.floor(w - 6))) + 3;
+              const py = y + ((i * 37) % Math.max(1, Math.floor(h - 6))) + 3;
+              ctx.beginPath();
+              ctx.arc(px, py, (i % 3 === 0) ? 1.8 : 1.1, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.restore();
+          } else if (f.includes('wood') || f.includes('madera')) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(67, 20, 7, 0.22)';
+            ctx.lineWidth = 1.4;
+            for (let gx = x + 6; gx < x + w; gx += 9) {
+              ctx.beginPath();
+              ctx.moveTo(gx, y);
+              ctx.lineTo(gx + 3, y + h);
+              ctx.stroke();
+            }
+            ctx.restore();
+          } else if (f.includes('silk') || f.includes('seda')) {
+            ctx.save();
+            const grad = ctx.createLinearGradient(x, y, x + w, y + h);
+            grad.addColorStop(0, 'rgba(255,255,255,0.28)');
+            grad.addColorStop(0.5, 'rgba(255,255,255,0)');
+            grad.addColorStop(1, 'rgba(0,0,0,0.16)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(x, y, w, h);
+            ctx.restore();
+          }
+        }
+
+        function renderSwatchCanvas() {
+          const canvas = document.getElementById('swatch-preview-canvas');
+          if (!canvas) return;
+          const ctx = canvas.getContext('2d');
+
+          const titleText = (document.getElementById('swatch-title-input')?.value || '').trim() || 'Muestrario de Filamentos Disponibles';
+          const scope = document.getElementById('swatch-scope-select')?.value || 'available';
+          const showBrand = Boolean(document.getElementById('swatch-show-brand')?.checked);
+          const showGrams = Boolean(document.getElementById('swatch-show-grams')?.checked);
+          const isLight = Boolean(document.getElementById('swatch-light-bg')?.checked);
+
+          const items = state.spools.filter(sp => {
+            const totalGrams = (sp.remainingWeight || 0) + (sp.sealedSpools || 0) * (sp.initialWeight || 1000);
+            if (scope === 'ams') return Boolean(getSlotForSpool(sp.id));
+            if (scope === 'PLA' || scope === 'PETG') return sp.material === scope && totalGrams > 20;
+            return totalGrams > 20;
+          });
+
+          const cols = items.length <= 2 ? Math.max(1, items.length) : (items.length <= 6 ? 3 : 4);
+          const rows = Math.max(1, Math.ceil(items.length / cols));
+          const cardW = 230;
+          const cardH = 128;
+          const gap = 16;
+          const padX = 32;
+          const headerH = 92;
+          const footerH = 44;
+
+          const width = Math.max(560, padX * 2 + cols * cardW + (cols - 1) * gap);
+          const height = headerH + rows * cardH + (rows - 1) * gap + footerH;
+
+          const dpr = 2;
+          canvas.width = width * dpr;
+          canvas.height = height * dpr;
+          ctx.scale(dpr, dpr);
+
+          // Fondo principal
+          ctx.fillStyle = isLight ? '#f8fafc' : '#0b0f19';
+          ctx.fillRect(0, 0, width, height);
+
+          // Cabecera con marca de muestrario
+          ctx.fillStyle = '#10b981';
+          roundRectPath(ctx, padX, 24, 38, 38, 10);
+          ctx.fill();
+          ctx.fillStyle = '#052e16';
+          ctx.font = '800 16px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('FV', padX + 19, 44);
+
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'alphabetic';
+          ctx.fillStyle = isLight ? '#0f172a' : '#f8fafc';
+          ctx.font = '800 21px Inter, sans-serif';
+          ctx.fillText(titleText, padX + 50, 42);
+
+          const dateLabel = new Date().toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' });
+          ctx.fillStyle = isLight ? '#475569' : '#94a3b8';
+          ctx.font = '600 12px Inter, sans-serif';
+          ctx.fillText(`${items.length} color${items.length === 1 ? '' : 'es'} en stock · Actualizado ${dateLabel}`, padX + 50, 62);
+
+          if (items.length === 0) {
+            ctx.fillStyle = isLight ? '#64748b' : '#94a3b8';
+            ctx.font = '600 15px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('No hay bobinas disponibles para este filtro.', width / 2, headerH + 60);
+          } else {
+            items.forEach((sp, idx) => {
+              const col = idx % cols;
+              const row = Math.floor(idx / cols);
+              const x = padX + col * (cardW + gap);
+              const y = headerH + row * (cardH + gap);
+
+              // Calcular luminosidad para elegir texto claro u oscuro con alto contraste
+              const rgb = hexToRgb(sp.colorHex);
+              const luminance = (0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b) / 255;
+              const isBrightColor = luminance > 0.62;
+              const fgMain = isBrightColor ? '#0f172a' : '#ffffff';
+              const fgSub = isBrightColor ? 'rgba(15, 23, 42, 0.72)' : 'rgba(255, 255, 255, 0.78)';
+              const pillBg = isBrightColor ? 'rgba(15, 23, 42, 0.12)' : 'rgba(0, 0, 0, 0.28)';
+
+              // Tarjeta a todo color
+              ctx.save();
+              roundRectPath(ctx, x, y, cardW, cardH, 16);
+              ctx.fillStyle = sp.colorHex;
+              ctx.fill();
+              ctx.clip();
+
+              // Textura del acabado en toda la superficie
+              drawSwatchCardTexture(ctx, x, y, cardW, cardH, sp.finish, sp.colorHex);
+
+              // Borde sutil interior para colores muy blancos o muy oscuros
+              roundRectPath(ctx, x + 0.75, y + 0.75, cardW - 1.5, cardH - 1.5, 15.5);
+              ctx.lineWidth = 1.5;
+              ctx.strokeStyle = isBrightColor ? 'rgba(15, 23, 42, 0.18)' : 'rgba(255, 255, 255, 0.16)';
+              ctx.stroke();
+
+              // Píldora minimalista superior (Material / Acabado)
+              const topTag = sp.finish && sp.finish !== 'Basic' ? `${sp.material} · ${sp.finish}` : sp.material;
+              ctx.font = '700 10px Inter, sans-serif';
+              const tagW = ctx.measureText(topTag).width + 14;
+              roundRectPath(ctx, x + 14, y + 14, tagW, 20, 6);
+              ctx.fillStyle = pillBg;
+              ctx.fill();
+              ctx.fillStyle = fgMain;
+              ctx.textAlign = 'left';
+              ctx.fillText(topTag, x + 21, y + 27);
+
+              // Gramos opcionales arriba a la derecha si se marca la casilla
+              if (showGrams) {
+                const totalG = (sp.remainingWeight || 0) + (sp.sealedSpools || 0) * (sp.initialWeight || 1000);
+                const gText = `${formatGrams(totalG)}g`;
+                ctx.font = '700 10px "JetBrains Mono", monospace';
+                const gW = ctx.measureText(gText).width + 12;
+                roundRectPath(ctx, x + cardW - gW - 14, y + 14, gW, 20, 6);
+                ctx.fillStyle = pillBg;
+                ctx.fill();
+                ctx.fillStyle = fgMain;
+                ctx.fillText(gText, x + cardW - gW - 8, y + 27);
+              }
+
+              // Nombre del color (sin código SKU inicial redundante si empieza por dígitos) y marca abajo
+              const cleanTitle = sp.colorName.replace(/^\d{4,6}\s+/, '');
+              let displayName = cleanTitle;
+              ctx.font = '800 16px Inter, sans-serif';
+              while (ctx.measureText(displayName).width > cardW - 28 && displayName.length > 4) {
+                displayName = displayName.slice(0, -2) + '…';
+              }
+
+              const titleY = showBrand ? (y + cardH - 32) : (y + cardH - 18);
+              ctx.fillStyle = fgMain;
+              ctx.fillText(displayName, x + 14, titleY);
+
+              if (showBrand) {
+                ctx.fillStyle = fgSub;
+                ctx.font = '700 11px Inter, sans-serif';
+                ctx.fillText(sp.brand.toUpperCase(), x + 14, y + cardH - 15);
+              }
+
+              ctx.restore();
+            });
+          }
+
+          // Pie de imagen
+          ctx.fillStyle = isLight ? '#94a3b8' : '#475569';
+          ctx.font = '600 11px Inter, sans-serif';
+          ctx.textAlign = 'right';
+          ctx.fillText('FilamentVault · Muestrario actual', width - padX, height - 16);
+        }
+
+        document.getElementById('btn-open-swatch-export').addEventListener('click', () => {
+          document.getElementById('modal-swatch-export').classList.remove('hidden');
+          renderSwatchCanvas();
+        });
+        document.getElementById('btn-close-swatch-modal').addEventListener('click', () => {
+          document.getElementById('modal-swatch-export').classList.add('hidden');
+        });
+        document.getElementById('btn-cancel-swatch').addEventListener('click', () => {
+          document.getElementById('modal-swatch-export').classList.add('hidden');
+        });
+        ['swatch-title-input', 'swatch-scope-select', 'swatch-show-brand', 'swatch-show-grams', 'swatch-light-bg'].forEach(id => {
+          document.getElementById(id).addEventListener('input', renderSwatchCanvas);
+          document.getElementById(id).addEventListener('change', renderSwatchCanvas);
+        });
+        document.getElementById('btn-download-swatch-png').addEventListener('click', () => {
+          const canvas = document.getElementById('swatch-preview-canvas');
+          if (!canvas) return;
+          const link = document.createElement('a');
+          const slug = (document.getElementById('swatch-title-input')?.value || 'muestrario-colores')
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-|-$/g, '');
+          link.download = `${slug || 'muestrario-filamentos'}.png`;
+          link.href = canvas.toDataURL('image/png');
+          link.click();
+          showToast('Imagen PNG del muestrario descargada');
         });
       });
     })();
